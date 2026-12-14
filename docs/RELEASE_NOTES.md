@@ -1,10 +1,8 @@
-## Release candidate — testing required
+# RC5 — Gameplay performance hotfix
 
-- Permanent Vanilla and Multiplayer profiles, independent save/mod profiles and Deploy without launch.
-- VIMP and Kerosene installation and update actions; Kerosene update backups and rollback.
-- Free-space preflight, recoverable staged file switches, pending deployment and external-change indicators.
-- Profile ZIP portability, backup browser and privacy-safe diagnostic summary.
-- Rolling automatic backup retention, dark Settings tabs and Kerosene (God Mode/Client Menu) with its installation guide in the update dialog.
-- Native Windows browsing, custom application icon and standalone build configuration.
+- Native Windows process snapshots replace repeated `tasklist.exe` launches.
+- Gameplay checks run at ten-second intervals; background folder discovery and pending mod inventory checks are deferred until exit.
+- Two clean process observations confirm session exit; fresh safety checks still run before save operations.
+- External VODKA/VIMP launches no longer inherit PyInstaller's private DLL search directory or bundled runtime paths. Console process group is independent, but Task Manager may still group the game under its parent.
 
-**Before running:** back up your saves separately. This is an unsigned pre-release. Native Windows UI, VIMP data isolation, installer behavior and real game compatibility require acceptance testing. The source-only public package excludes any unapproved starter-save archive. Do not treat this release as stable until the acceptance checklist is complete.
+**Validation:** automated tests and a Windows build are required; actual gameplay performance has not been measured. Back up saves before testing this unsigned prerelease. VIMP data isolation and broader compatibility remain unverified. Public builds omit the unapproved starter archive.

@@ -8,7 +8,7 @@
 </p>
 <p align="center"><a href="https://github.com/Premium-Slice/VODKA-Profile-Manager/releases"><strong>Download from GitHub Releases</strong></a></p>
 
-**Version 1.0.0-rc.4 — release candidate.** Unofficial community application. The Windows build and regression jobs have passed, and the maintainer reports that the compiled application works on their installation. Broader acceptance testing and VIMP data isolation verification remain outstanding. No game files, third-party executable mods or installers are included.
+**Version 1.0.0-rc.5 — gameplay performance hotfix (source).** Unofficial community application. RC4 passed the Windows build and regression jobs; the maintainer reported gameplay performance issues. RC5 replaces external process polling with a native snapshot, pauses background inventory checks during gameplay and cleans the external launch environment. The new build needs real-world performance validation. Broader acceptance testing and VIMP data isolation verification remain outstanding. No game files, third-party executable mods or installers are included.
 
 ## Run
 
@@ -19,6 +19,8 @@
 **Before updating:** close all game and multiplayer launchers and back up `%LOCALAPPDATA%\VodkaProfileManager` and your actual live save directory separately. Existing data is reused; no personal installation path is hardcoded.
 
 ## Main features
+
+- **Low-overhead gameplay monitoring:** native Windows process snapshots, ten-second in-game checks, and deferred background profile discovery. Automatic save synchronization resumes after confirmed exit. No game priority or affinity changes.
 
 - **Vanilla:** permanent, unmodified-profile intent; original internal storage key preserved.
 - **Multiplayer:** permanent launcher-only VIMP profile, independent from ordinary save/mod controls. VIMP's actual local data paths remain unverified.

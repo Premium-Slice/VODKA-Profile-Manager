@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from core import safe_tree, stamp, copytree, unpack, keyname, readjson, writejson, PINNED
 
-VERSION='1.0.0-rc.4'
+VERSION='1.0.0-rc.5'
 
 def size(path):
     path=Path(path);safe_tree(path)

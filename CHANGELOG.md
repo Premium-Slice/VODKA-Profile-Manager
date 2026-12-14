@@ -1,3 +1,10 @@
+# 1.0.0-rc.5 — Gameplay performance hotfix
+
+- Replace recurring tasklist subprocesses with a native Windows process snapshot; check every ten seconds during gameplay.
+- Defer background folder discovery and pending mod inventories until the game exits. Preserve fresh process checks before file operations and require two clean observations before automatic exit sync.
+- Isolate the external launch from PyInstaller DLL search and private environment paths, with an independent console process group. Task Manager may still group child processes.
+- Add native-process, launch-environment and gameplay-monitoring regression coverage. Real-world FPS and frametime measurements remain required.
+
 # 1.0.0-rc.4 — Settings layout
 
 - Explicit 125% default interface scale; preserve a valid existing user selection.

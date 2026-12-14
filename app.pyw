@@ -1,5 +1,5 @@
-import csv, ctypes, os, subprocess, sys, time, tkinter as tk, traceback, webbrowser, threading, queue
-import sixm, kerosene, mod_updates, native_drop, reliability, native_picker, starter, hardening
+import ctypes, os, subprocess, sys, time, tkinter as tk, traceback, webbrowser, threading, queue
+import sixm, kerosene, mod_updates, native_drop, reliability, native_picker, starter, hardening, win_runtime
 from tkinter import ttk, filedialog, messagebox, simpledialog, font as tkfont
 from pathlib import Path
 from datetime import datetime
@@ -11,12 +11,7 @@ ICONS={'book-open':'▤','flame':'♨','users':'♟','gamepad-2':'✥','flask-co
 BG='#15181d'; CARD='#20252c'; EDGE='#343c48'; FG='#edf0f5'; MUT='#a5afbe'; ACC='#79c9b4'; BLUE='#344c60'
 
 def processes():
-    if os.name!='nt': return set()
-    si=subprocess.STARTUPINFO(); si.dwFlags|=subprocess.STARTF_USESHOWWINDOW
-    r=subprocess.run(['tasklist','/FO','CSV','/NH'],capture_output=True,text=True,errors='replace',startupinfo=si,timeout=10,check=True)
-    names={row[0].lower() for row in csv.reader(r.stdout.splitlines()) if len(row)>=5}
-    if not names: raise RuntimeError('Could not verify Windows processes. No files changed.')
-    return names
+    return win_runtime.process_names()
 
 GAME_PROCESSES={'vodka.exe','vodka-launcher.exe','game_scarlett_master.exe','sixm.exe','sixm-launcher.exe','vimp.exe','vimp-launcher.exe','vimp launcher.exe','sixm launcher.exe'}
 
@@ -31,7 +26,7 @@ def openfolder(p):
 
 class App:
     def __init__(self,win,store):
-        self.w=win; self.s=store; self.selected=None; self.saveid=None; self.more=False; self.modopen=False; self.confirm=None; self.drag=None; self.targets=[]; self.sig=None; self.timer=None; self.editing=0; self.change_handle=None; self.images={}; self.cards={}; self.layout_key=None; self.save_widgets={}; self.setup_busy=False; self.ready=False; self.six_busy=False; self.drag_state=None; self.drag_ghost=None; self.drag_job=None; self.gap_widget=None; self.gap_goal=0; self.gap_value=0; self.warned=set(); self.six_detected=False; self.story_notice=None; self.recovery_items=[]; self.game_state='checking' if os.name=='nt' else 'closed';self.process_queue=queue.Queue();self.process_busy=False;self.process_job=None;self.launch_grace=0;self.file_busy=False;self.sync_pending=False;self.sync_job=None;self.native_icons=[]
+        self.w=win; self.s=store; self.selected=None; self.saveid=None; self.more=False; self.modopen=False; self.confirm=None; self.drag=None; self.targets=[]; self.sig=None; self.timer=None; self.editing=0; self.change_handle=None; self.images={}; self.cards={}; self.layout_key=None; self.save_widgets={}; self.setup_busy=False; self.ready=False; self.six_busy=False; self.drag_state=None; self.drag_ghost=None; self.drag_job=None; self.gap_widget=None; self.gap_goal=0; self.gap_value=0; self.warned=set(); self.six_detected=False; self.story_notice=None; self.recovery_items=[]; self.game_state='checking' if os.name=='nt' else 'closed';self.process_queue=queue.Queue();self.process_busy=False;self.process_job=None;self.launch_grace=0;self.process_epoch=0;self.exit_candidate=False;self.session_seen=False;self.file_busy=False;self.sync_pending=False;self.sync_job=None;self.native_icons=[]
         win.title('VODKA Profile Manager'); self.app_icon=tk.PhotoImage(master=win,file=str(Path(__file__).parent/'icons'/'app-icon.png'));win.iconphoto(True,self.app_icon);
         if os.name=='nt':
             try:win.iconbitmap(str(Path(__file__).parent/'icons'/'app.ico'));win.iconbitmap(default=str(Path(__file__).parent/'icons'/'app.ico'))
@@ -238,6 +233,9 @@ class App:
             h=k.FindFirstChangeNotificationW(str(self.s.profiles),True,3)
             if h and h!=ctypes.c_void_p(-1).value:self.change_handle=h
     def watch(self):
+        # No directory or mod inventory work in the background during a game session.
+        if self.game_state!='closed' or self.sync_pending:
+            self.w.after(win_runtime.GAME_POLL_MS,self.watch);return
         try:
             if self.file_busy or self.setup_busy or self.w.grab_current() is not None:
                 self.w.after(1000,self.watch);return
@@ -303,34 +301,52 @@ class App:
         installed=(not missing or bool(self.s.required_mod(n,include_disabled=True))) if n=='Sandbox' else False
         return (meta['icon'],meta['caption'],sel,self.confirm==('remove',n),self.more if sel else False,self.modopen if sel else False,tuple((e['id'],e['name'],e['folder'],e['time']) for e in entries),tuple((q.name,q.name not in meta['disabled']) for q in mods),self.s.cfg.get('sixm','') if n=='Multiplayer' else '',missing,self.warning_text(n) if missing else '',self.story_notice if n==STORY else None,installed,tuple(meta.get('hidden',())))
     def process_tick(self):
-        # tasklist may block; run outside Tk, never access Tk from a worker.
+        # One native snapshot per interval. The worker never touches Tk.
+        self.process_job=None
         if os.name!='nt':return
         if self.file_busy:
-            self.process_job=self.w.after(500,self.process_tick);return
-        try:
-            result=self.process_queue.get_nowait();self.process_busy=False
-            self.apply_process_state(result)
-        except queue.Empty:pass
-        if not self.process_busy:
-            self.process_busy=True
-            names=set(GAME_PROCESSES)
-            if self.s.cfg.get('sixm'):names.add(Path(self.s.cfg['sixm']).name.lower())
-            def work():
-                try:result='running' if processes() & names else 'closed'
-                except Exception:result='unknown'
-                self.process_queue.put(result)
-            threading.Thread(target=work,daemon=True).start()
-        self.process_job=self.w.after(1500,self.process_tick)
+            self.process_job=self.w.after(win_runtime.IDLE_POLL_MS,self.process_tick);return
+        if self.process_busy:
+            try:epoch,result=self.process_queue.get_nowait()
+            except queue.Empty:
+                self.process_job=self.w.after(win_runtime.RESULT_POLL_MS,self.process_tick);return
+            self.process_busy=False
+            if epoch==self.process_epoch:
+                self.accept_process_sample(result)
+            delay=win_runtime.EXIT_CONFIRM_MS if self.exit_candidate else (win_runtime.GAME_POLL_MS if self.game_state=='running' else win_runtime.IDLE_POLL_MS)
+            self.process_job=self.w.after(delay,self.process_tick);return
+        self.process_busy=True
+        epoch=self.process_epoch
+        names=set(GAME_PROCESSES)
+        if self.s.cfg.get('sixm'):names.add(Path(self.s.cfg['sixm']).name.lower())
+        def work():
+            try:result='running' if processes() & names else 'closed'
+            except Exception:result='unknown'
+            self.process_queue.put((epoch,result))
+        threading.Thread(target=work,daemon=True).start()
+        self.process_job=self.w.after(win_runtime.RESULT_POLL_MS,self.process_tick)
+    def accept_process_sample(self,state):
+        # Require two clean observations before an observed session can sync.
+        # A launch handoff or failed enumeration must not look like a game exit.
+        if state=='closed' and time.monotonic()<self.launch_grace:
+            self.exit_candidate=False;return
+        if state=='closed' and self.session_seen:
+            if not self.exit_candidate:
+                self.exit_candidate=True;return
+        self.exit_candidate=False
+        self.apply_process_state(state)
     def apply_process_state(self,state):
         if state=='closed' and time.monotonic()<self.launch_grace:state='running'
         previous=self.game_state
+        if state=='running':self.session_seen=True
         if previous==state:return
         self.game_state=state
-        if previous=='running' and state=='closed':
+        if state=='closed' and self.session_seen:
+            self.session_seen=False
             self.set_text(self.status,'Game closed · Save information refreshed')
-            self.render()
             if self.s.cfg.get('active') and self.s.cfg['active'].get('profile')!=MULTI:
                 self.sync_pending=True;self.schedule_sync()
+            self.render()
         else:self.update_footer()
     def schedule_sync(self):
         if self.sync_job is None:self.sync_job=self.w.after(250,self.try_sync)
@@ -367,9 +383,9 @@ class App:
         a=(self.s.cfg.get('active') or {}).get('profile');active='Active deployment: '+display_name(a) if a else 'No managed profile deployed'
         if self.game_state=='running':active+=' · Running'
         selected_entry=next((e for e in self.s.entries(self.selected) if e['id']==self.saveid),None) if self.selected else None
-        pending=hardening.pending(self.s,self.selected,selected_entry['snapshot'] if selected_entry else None)
+        pending=self.game_state=='closed' and not self.sync_pending and hardening.pending(self.s,self.selected,selected_entry['snapshot'] if selected_entry else None)
         recorded=self.s.cfg.get('active') or {}
-        if a and self.game_state=='closed' and recorded.get('runtime_state') is not None:
+        if a and self.game_state=='closed' and not self.sync_pending and recorded.get('runtime_state') is not None:
             try:
                 if recorded['runtime_state']!=hardening.runtime_state(self.s) or recorded.get('path_state')!=hardening.path_state(self.s):active+=' · External changes'
             except (ValueError,OSError,KeyError):active+=' · Verify installation'
@@ -1451,13 +1467,14 @@ class App:
             if not start_game:return False
             env=os.environ.copy();env.pop('LARP_MODS_DIR',None);env.pop('LARP_NO_MODS',None)
             if n==STORY:env['LARP_NO_MODS']='1'
-            subprocess.Popen([str(launcher)],cwd=str(launcher.parent),env=env)
+            win_runtime.launch_external(launcher,env)
             return bool(n=='Multiplayer' and six)
         def done(multiplayer):
             self.sync_pending=False;self.scan_story_notice()
             if not start_game:
                 self.status.config(text='Deployed '+display_name(n)+' · Game not launched');return
-            if os.name=='nt':self.launch_grace=time.monotonic()+5;self.apply_process_state('running')
+            if os.name=='nt':
+                self.process_epoch+=1;self.exit_candidate=False;self.launch_grace=time.monotonic()+win_runtime.LAUNCH_GRACE_SECONDS;self.apply_process_state('running')
             msg='VIMP launcher opened. Verify it uses the configured VODKA installation, then join a server.' if multiplayer else 'VODKA launcher opened. Press Play.'
             if e and e['slot']:msg+='\n\nIf the game does not continue from your selected save, use Pause → Game → Load Game and choose the matching slot: '+e['folder']+'. The manager does not change the game’s autosave pointer.'
             self.status.config(text=msg if not e or not e['slot'] else 'Launcher opened · Load '+e['folder']+' in-game if needed.')

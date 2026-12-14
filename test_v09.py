@@ -1,4 +1,5 @@
-import unittest, time, threading, shutil, tkinter as tk
+import unittest, time, threading, shutil, tkinter as tk, os, sys
+import win_runtime
 from pathlib import Path
 from unittest.mock import patch
 from core import STORY, Store, writejson, stamp
@@ -42,6 +43,24 @@ class ReliabilityTests(unittest.TestCase):
         writejson(self.s.root/'transaction.json',{'test':True})
         with self.assertRaises(ValueError):reliability.cleanup_candidates(self.s,1)
 
+    def test_native_process_snapshot(self):
+        with patch.object(win_runtime.subprocess,'Popen',side_effect=AssertionError('No external process enumeration allowed')):
+            names=win_runtime.process_names()
+        if os.name=='nt':
+            self.assertIn(Path(sys.executable).name.casefold(),names)
+        else:self.assertEqual(names,set())
+    def test_frozen_environment_isolation(self):
+        env={'PATH':r'C:\Windows\System32;C:\Temp\_MEI123;C:\Temp\_MEI123\bin;C:\Temp\_MEI1234',
+             '_PYI_APPLICATION_HOME_DIR':r'C:\Temp\_MEI123','_MEIPASS2':'private',
+             'TCL_LIBRARY':r'C:\Temp\_MEI123\tcl','LARP_NO_MODS':'1'}
+        result=win_runtime.clean_environment(env,r'C:\Temp\_MEI123')
+        self.assertEqual(result,{'PATH':r'C:\Windows\System32;C:\Temp\_MEI1234','LARP_NO_MODS':'1'})
+        self.assertIn('_MEIPASS2',env)
+    def test_gameplay_polling_budget(self):
+        self.assertEqual(win_runtime.GAME_POLL_MS,10000)
+        self.assertGreaterEqual(win_runtime.EXIT_CONFIRM_MS,2000)
+        self.assertGreaterEqual(win_runtime.LAUNCH_GRACE_SECONDS,15)
+
 class WorkerUI(unittest.TestCase):
     setUp=test_v04.TestUI.setUp;tearDown=test_v04.TestUI.tearDown
     setUpFixture=test_v04.TestUI.setUpFixture;tearDownFixture=test_v04.TestUI.tearDownFixture
@@ -53,6 +72,17 @@ class WorkerUI(unittest.TestCase):
         self.assertTrue(self.app.run_job('Test operation',work,lambda x:seen.append((x,threading.get_ident()))));self.assertFalse(self.app.run_job('Duplicate',work));self.assertEqual(self.app.start.cget('state'),'disabled');self.w.after(40,lambda:seen.append('responsive'));self.wait();self.assertEqual(seen[0],'responsive');self.assertNotEqual(seen[1][0],ident);self.assertEqual(seen[1][1],ident);self.assertFalse(self.app.file_busy)
     def test_exit_sync_actual_data(self):
         self.s.activate(STORY);(self.slot/'0').write_text('exit progress');self.app.apply_process_state('running');self.app.apply_process_state('closed');self.wait(800);self.assertEqual((self.s.data(STORY)/self.slot.relative_to(self.title)/'0').read_text(),'exit progress');self.assertFalse(self.app.file_busy);self.assertIn('synchronized',self.app.status.cget('text'))
+    def test_gameplay_defers_inventory_and_watch(self):
+        self.s.activate(STORY);self.app.selected=STORY;self.app.render()
+        with patch.object(self.appmod.hardening,'pending',side_effect=AssertionError('No inventory during gameplay')),patch.object(self.s,'discover',side_effect=AssertionError('No discovery during gameplay')),patch.object(self.app,'fingerprint',side_effect=AssertionError('No folder scan during gameplay')):
+            self.app.apply_process_state('running');self.app.watch()
+            self.assertEqual(self.app.start.cget('state'),'disabled')
+    def test_exit_requires_two_clean_samples_and_survives_unknown(self):
+        self.s.activate(STORY);self.app.apply_process_state('running')
+        self.app.accept_process_sample('closed');self.assertEqual(self.app.game_state,'running')
+        self.app.accept_process_sample('unknown');self.assertEqual(self.app.game_state,'unknown')
+        self.app.accept_process_sample('closed');self.assertEqual(self.app.game_state,'unknown')
+        self.app.accept_process_sample('closed');self.assertEqual(self.app.game_state,'closed');self.assertTrue(self.app.sync_pending)
     def test_recovery_dialog_opens_and_restores(self):
         self.s.activate(STORY);self.app.recovery_manager();self.wait();d=next(w for w in self.top() if w.title()=='Backups & recovery');ls=next(w for w in self.widgets(d) if isinstance(w,tk.Listbox));self.assertGreater(ls.size(),0)
         b=next(w for w in self.widgets(d) if isinstance(w,tk.Button) and w.cget('text')=='Restore a copy')
