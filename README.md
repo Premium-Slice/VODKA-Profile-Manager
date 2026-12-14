@@ -1,14 +1,20 @@
 <p align="center"><img src="icons/app-icon.png" width="120" alt="VODKA Profile Manager icon"></p>
 <h1 align="center">VODKA Profile Manager</h1>
 <p align="center">Independent saves, mod profiles and safe deployment for VODKA on Windows.</p>
+<p align="center">
+  <a href="https://github.com/Premium-Slice/VODKA-Profile-Manager/releases"><img alt="Releases" src="https://img.shields.io/github/v/release/Premium-Slice/VODKA-Profile-Manager?include_prereleases&amp;label=release"></a>
+  <a href="https://github.com/Premium-Slice/VODKA-Profile-Manager/actions/workflows/build.yml"><img alt="Windows build and tests" src="https://github.com/Premium-Slice/VODKA-Profile-Manager/actions/workflows/build.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
+<p align="center"><a href="https://github.com/Premium-Slice/VODKA-Profile-Manager/releases"><strong>Download from GitHub Releases</strong></a></p>
 
-**Version 1.0.0-rc.4 — release candidate.** Unofficial community application. Windows acceptance testing is still required. No game files, third-party executable mods or installers are included.
+**Version 1.0.0-rc.4 — release candidate.** Unofficial community application. The Windows build and regression jobs have passed, and the maintainer reports that the compiled application works on their installation. Broader acceptance testing and VIMP data isolation verification remain outstanding. No game files, third-party executable mods or installers are included.
 
 ## Run
 
 - For an end-user release, download the Windows EXE and `SHA256SUMS.txt` from the repository's Releases page after a maintainer publishes a tested build. The EXE is unsigned; verify its checksum and source before running it.
 - To run this source package, install Windows Python 3.10+ with Tk, extract the files and double-click `Start Manager.cmd`. Python 3.12 x64 is recommended for building.
-- To build locally, run `Build Windows EXE.cmd`; the script uses a local virtual environment and creates `dist\VODKA Profile Manager.exe`. Or use the included GitHub Actions workflow to build natively on Windows. The build recipe is provided, but a Windows executable has not been produced or tested in this environment.
+- To build locally, run `Build Windows EXE.cmd`; the script uses a local virtual environment and creates `dist\VODKA Profile Manager.exe`. Or use the included GitHub Actions workflow to build natively on Windows. GitHub Actions has successfully compiled the Windows executable; the maintainer has tested it on their PC.
 
 **Before updating:** close all game and multiplayer launchers and back up `%LOCALAPPDATA%\VodkaProfileManager` and your actual live save directory separately. Existing data is reused; no personal installation path is hardcoded.
 
@@ -33,7 +39,7 @@ This tool manages known VODKA save and runtime locations, not every possible ext
 
 ## Development
 
-The source is intentionally kept in the root to preserve existing resource and test lookup. Python standard library + Tk at runtime; PyInstaller is build-only. Run `python -m unittest discover -v` (use Xvfb on Linux). The CI workflow runs synthetic regression tests and compiles an unsigned Windows EXE, attaching it and its SHA-256 to a **draft** prerelease for tag pushes. The workflow has not yet been run on GitHub. See `docs/PUBLISHING.md`, `docs/TESTING.md`, `CHANGELOG.md`, `SECURITY.md` and `THIRD_PARTY.md`.
+The source is intentionally kept in the root to preserve existing resource and test lookup. Python standard library + Tk at runtime; PyInstaller is build-only. Run `python -m unittest discover -v` (use Xvfb on Linux). The CI workflow runs synthetic regression tests and compiles an unsigned Windows EXE, attaching it and its SHA-256 to a **draft** prerelease for tag pushes. The workflow has passed on GitHub on both Linux and Windows. See `docs/PUBLISHING.md`, `docs/TESTING.md`, `CHANGELOG.md`, `SECURITY.md` and `THIRD_PARTY.md`.
 
 The MIT license applies to the original project code, not third-party games, mods, save data or trademarks. No official affiliation is claimed.
 
