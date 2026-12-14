@@ -25,11 +25,11 @@ class TestV03(unittest.TestCase):
         from discovery import configured_data, data_candidates, guess
         import json
         (self.runtime/'launcher-config.json').write_text(json.dumps({'paths':{'dataDir':str(self.title.parent)}}))
-        self.assertEqual(configured_data(self.runtime)[0],[self.title.resolve()]);self.assertIn(self.title,data_candidates(self.runtime));self.assertEqual(guess(self.runtime)['title'],str(self.title))
+        self.assertEqual(configured_data(self.runtime)[0],[self.title.resolve()]);self.assertIn(self.title.resolve(),data_candidates(self.runtime));self.assertEqual(guess(self.runtime)['title'],str(self.title.resolve()))
     def test_rebind_keeps_both_locations(self):
         import shutil
         self.s.setup_assign({k:STORY for k,p,t in self.s.scan_live()});new=self.p/'custom'/'7952987A';shutil.copytree(self.title,new);slot=new/self.slot.relative_to(self.title);(slot/'0').write_text('other')
-        sn=self.s.rebind_story(new);self.assertEqual(self.s.cfg['paths']['title'],str(new));self.assertIsNone(self.s.cfg['active']);self.assertEqual((self.slot/'0').read_text(),'story');self.assertEqual((slot/'0').read_text(),'other');self.assertTrue(any(e['snapshot']==sn for e in self.s.entries(STORY)))
+        sn=self.s.rebind_story(new);self.assertEqual(self.s.cfg['paths']['title'],str(new.resolve()));self.assertIsNone(self.s.cfg['active']);self.assertEqual((self.slot/'0').read_text(),'story');self.assertEqual((slot/'0').read_text(),'other');self.assertTrue(any(e['snapshot']==sn for e in self.s.entries(STORY)))
     def test_kerosene_metadata(self):
         a={'name':'Kerosene-0.11.1-alpha-larp.zip','browser_download_url':'https://github.com/ACDevkit/Kerosene/releases/download/v0.11.1-alpha/Kerosene-0.11.1-alpha-larp.zip','size':12,'digest':'sha256:'+'a'*64};p=[{'tag_name':'v0.11.1-alpha','assets':[a]}];self.assertEqual(kerosene.asset_info(p)[2],'a'*64);a['digest']=''
         with self.assertRaises(ValueError):kerosene.asset_info(p)
