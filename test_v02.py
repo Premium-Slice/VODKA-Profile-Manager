@@ -21,7 +21,7 @@ class TestV02(unittest.TestCase):
         self.s.activate(STORY); e=self.s.entries(STORY)[0];self.s.delete_save(STORY,e);self.assertFalse(self.s.entries(STORY));self.assertTrue((self.slot/'0').exists());self.s.restore_hidden(STORY);self.assertEqual(len(self.s.entries(STORY)),1)
     def test_discover_portable(self):
         self.assertIn(self.runtime.resolve(),installations([self.runtime],max_dirs=200))
-        with patch.dict('os.environ',{'LARP_DATA_DIR':str(self.title.parent)}):self.assertIn(self.title,data_candidates())
+        with patch.dict('os.environ',{'LARP_DATA_DIR':str(self.title.parent)}):self.assertIn(self.title.resolve(),data_candidates())
     def test_write_noop(self):
         before=self.s.file.stat().st_mtime_ns; self.s.discover(); self.assertEqual(self.s.file.stat().st_mtime_ns,before)
 
