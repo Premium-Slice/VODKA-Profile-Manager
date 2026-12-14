@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a reproducible manager issue without exposing personal data.
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Manager version
+      placeholder: 1.0.0-rc.3
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Use a disposable profile or backup. Describe expected and actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic summary
+      description: Use Settings > About > Copy diagnostic information. Review screenshots and text for personal information; do not attach saves, account data, or raw logs.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed personal paths and sensitive information from this report.
+          required: true

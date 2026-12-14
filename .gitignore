@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.build-venv/
+.venv/
+build/
+dist/
+*.spec
+*.log
+TEST_RESULTS.txt
+# User data must never enter source control.
+settings.json
+instance.lock
+transaction.json
+profiles/
+backups/
+archive/
+downloads/
+logs/
+stage/
+starter_saves/*.zip
+.env

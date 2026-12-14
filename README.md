@@ -1,1 +1,41 @@
-# VODKA-Profile-Manager
+<p align="center"><img src="icons/app-icon.png" width="120" alt="VODKA Profile Manager icon"></p>
+<h1 align="center">VODKA Profile Manager</h1>
+<p align="center">Independent saves, mod profiles and safe deployment for VODKA on Windows.</p>
+
+**Version 1.0.0-rc.4 — release candidate.** Unofficial community application. Windows acceptance testing is still required. No game files, third-party executable mods or installers are included.
+
+## Run
+
+- For an end-user release, download the Windows EXE and `SHA256SUMS.txt` from the repository's Releases page after a maintainer publishes a tested build. The EXE is unsigned; verify its checksum and source before running it.
+- To run this source package, install Windows Python 3.10+ with Tk, extract the files and double-click `Start Manager.cmd`. Python 3.12 x64 is recommended for building.
+- To build locally, run `Build Windows EXE.cmd`; the script uses a local virtual environment and creates `dist\VODKA Profile Manager.exe`. Or use the included GitHub Actions workflow to build natively on Windows. The build recipe is provided, but a Windows executable has not been produced or tested in this environment.
+
+**Before updating:** close all game and multiplayer launchers and back up `%LOCALAPPDATA%\VodkaProfileManager` and your actual live save directory separately. Existing data is reused; no personal installation path is hardcoded.
+
+## Main features
+
+- **Vanilla:** permanent, unmodified-profile intent; original internal storage key preserved.
+- **Multiplayer:** permanent launcher-only VIMP profile, independent from ordinary save/mod controls. VIMP's actual local data paths remain unverified.
+- **Sandbox:** Kerosene (God Mode/Client Menu), F4 opens its in-game menu. More custom profiles, drag grouping, editable save labels, clone, import, export and recovery.
+- **Deploy:** apply the selected independent save environment and managed mods without launching. Appears for different profiles, changed snapshots, or detected mod/deployment metadata changes. Active records the last managed deployment, not proof of pristine game files.
+- **Mod management:** import trusted mods, enable/disable, replace matching packages with an archived previous copy, restore prior mod packages from recovery, and check/update Kerosene and VIMP with explicit approval. VIMP's external installer cannot be rolled back by the manager.
+- **Backup and recovery:** free-space preflight, staging journal, prominent recovery lockout, raw archive visibility, rolling routine backups (one per relevant history group by default), explicit legacy-history cleanup, storage totals and automatic exit sync. Initial safety backups and explicitly deleted items remain recoverable.
+- **Portability:** Settings > General allows full profile ZIP export/import; binary inclusion is optional. Imported profiles never deploy automatically.
+- **Settings:** General, Paths, Backups, About; interface font/icon scaling applies after restart. Verify changed installation backs up live files and clears ownership; Copy diagnostic information supplies a path-free summary. No telemetry.
+
+## Starter save
+
+Private test packages may include a user-supplied Free Roam archive verified by checksum. Public source packages omit it pending privacy and redistribution review. See `starter_saves/README.md`. When included, Free Roam is seeded once into an empty Sandbox profile; existing saves are never replaced and a deleted starter is not recreated. You can import a ZIP or folder of your choice. The starter action explains the omission when the file is absent.
+
+## Safety and limitations
+
+This tool manages known VODKA save and runtime locations, not every possible external loader, VISE or server-managed mod. The manager blocks recognized running processes, but process-name checks cannot guarantee all games are stopped. Do not open a game while it is moving files. VIMP isolation and real Windows installation behavior need independent verification. Save switching preserves whole native save environments; use in-game Load Game for a specific slot. Normal save deletion is recoverable (native shared slots may be hidden); permanent archive deletion is explicitly confirmed. Low-space checks estimate required bytes with a safety margin; separate backups remain essential. Metadata-based pending checks cannot detect every possible same-size, same-timestamp modification. Unrecognized configuration or newly generated files are not synced. Read `docs/TESTING.md` before publishing a stable release.
+
+## Development
+
+The source is intentionally kept in the root to preserve existing resource and test lookup. Python standard library + Tk at runtime; PyInstaller is build-only. Run `python -m unittest discover -v` (use Xvfb on Linux). The CI workflow runs synthetic regression tests and compiles an unsigned Windows EXE, attaching it and its SHA-256 to a **draft** prerelease for tag pushes. The workflow has not yet been run on GitHub. See `docs/PUBLISHING.md`, `docs/TESTING.md`, `CHANGELOG.md`, `SECURITY.md` and `THIRD_PARTY.md`.
+
+The MIT license applies to the original project code, not third-party games, mods, save data or trademarks. No official affiliation is claimed.
+
+### Settings appearance
+The default interface scale is 125%; valid saved preferences are retained. Settings uses custom dark navigation, a DPI-aware window size, and independently scrollable pages on smaller displays. Changes to interface scale apply after restarting.

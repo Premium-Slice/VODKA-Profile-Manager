@@ -1,0 +1,36 @@
+# VODKA Profile Manager 1.0 — release candidate
+
+This package contains the Python application, its Windows icon resources, the original user-supplied Free Roam starter archive, automated tests and a Windows standalone-EXE build recipe. It does not include a compiled Windows executable, VODKA, Kerosene, VIMP, or their installers. The app is not an official Rockstar or VODKA product.
+
+## Run or build
+
+1. Close VODKA, VIMP and the previous manager. Back up `%LOCALAPPDATA%\VodkaProfileManager` and the actual VODKA save directory separately.
+2. Extract to a new permanent folder. Your existing manager data is reused; Vanilla retains its old internal Story Mode storage key. Multiplayer is now pinned under Vanilla. Legacy multiplayer saves/mods remain on disk, but are not displayed or deployed.
+3. Run `Start Manager.cmd` with Windows Python 3.10+ and Tk, or double-click `Build Windows EXE.cmd` on Windows to create `dist\VODKA Profile Manager.exe`. The build script installs PyInstaller in a local virtual environment (internet required) and embeds the icons and starter archive. The resulting executable is intended to run without Python; it is unsigned and has not been built or tested here. The executable is a single-file bundle, so its first launch may take longer than the source version. To create a shortcut, use Windows Explorer on the built EXE (its embedded icon will be used).
+
+## Release changes
+
+- Vanilla and Multiplayer are permanent, pinned and excluded from grouping. Multiplayer exposes VIMP install/update and folder actions only. Start Multiplayer opens VIMP exclusively; there is no fallback to VODKA. Existing VIMP/SixM installations are recognized. The manager backs up and clears the configured live VODKA save/storage and managed mod locations when deploying Multiplayer; it does not sync multiplayer files into story profiles. VIMP's own actual data path is unverified. Verify the game installation and data access on Windows before relying on isolation. Legacy multiplayer data remains in its profile storage and can be manually imported into a single-player profile if desired.
+- Select a different profile to reveal **Deploy** beside Active deployment. This applies its selected save and managed mods, backs up the previous state, and does not launch anything. The action is blocked when the game/launcher is running or process state is unknown. The normal Start action performs the same checks before launching. Active means last manager deployment, not proof that external programs have not modified the files.
+- Kerosene displays an F4 menu hint when detected and enabled.
+- The single Import save button opens an import dialog with archive/folder path, one Browse control, Import Current Save and Starter Save · Free Roam. New Save remains separate. Windows Browse opens the native Shell IFileOpenDialog with a custom Select this folder button. The normal Open action selects files; the extra button selects the highlighted folder or current folder. No file/folder mode menu. The COM code requires Windows acceptance testing; if unavailable the standard file dialog and paste/drop paths remain available.
+- Current save import compares complete native save sets, asks before copying data already owned by another profile, and creates an independent copy. The old campaign-search dialog is removed; backup restoration is available in Backups & recovery. Initial save assignment and safe path-conflict handling remain. Path correction preserves both locations and clears active ownership rather than labeling unverified progress Vanilla.
+- Ordinary save deletion says Confirm? and remains recoverable for independent snapshots. Native slots are hidden rather than erased because shared metadata is not rewritten. Backups & recovery now has Delete permanently for listed recovery copies, with an irreversible-action warning. Initial safety backups and in-flight transactions are protected. Restoring a copy never deploys it.
+
+## Starter save
+
+`starter_saves/DefaultFreeRoam.zip` is the exact supplied export, validated by the bundled SHA-256 check. It contains three SARC native slots, profile/player data, and game settings. The imported display name is Free Roam; all native bytes and slot metadata remain as provided. It is never automatically imported or deployed. The original export's internal label differs from the new display name; no exact completion percentage is asserted. The game may require selecting the appropriate slot manually. This archive is not independently validated in-game by the build environment. Before public distribution, review its additional native slots, settings and any personal data, and confirm redistribution rights. No other starter saves are bundled.
+
+## Windows acceptance checklist
+
+- Update from 0.9 and verify Vanilla / Multiplayer are pinned, previous custom groups and saves remain, and nothing is deleted. Check icon on title bar, taskbar, EXE and Explorer.
+- Open Import save in a disposable Sandbox profile. Browse to a ZIP, then browse again and use Select this folder; test Cancel, pasted paths and drag/drop. Repeat with mod import. Verify import current save prompts for duplicate ownership and that Cancel makes no copy.
+- Import Starter Save · Free Roam into Sandbox. Verify name, available native slots, language/settings and correct free-roam location in-game. Export and reimport a disposable copy; leave Vanilla untouched.
+- With Vanilla active, select Sandbox, click Deploy, confirm Active changes and no launcher opens. Start VODKA and check launch lockout, F4, progress sync on exit, and return to Vanilla with its original save unchanged. Verify Deploy is absent when selected profile is already active. Test cancel and missing-mod behavior.
+- Back up live saves. Open Multiplayer; verify no ordinary save/mod controls, Start Multiplayer opens VIMP.exe, and no ordinary launcher fallback occurs when VIMP is missing. Before joining a server, verify actual VIMP data paths and mod changes with Process Monitor. Close VIMP and redeploy Vanilla, then verify original campaign and no server-installed mods in the managed runtime directories.
+- Create a disposable save, delete via Confirm?, restore from recovery, then permanently delete a different disposable archive. Cancel the permanent deletion first; verify it remains. Test confirmed deletion only after separate backup. Verify live saves and initial setup backup remain.
+- Recheck mod checkboxes, drag grouping, scrollbar and background operations. Verify no excessive repaint or unexpected dialogs. Build the EXE and repeat the checks; compare with the source version.
+
+## Limitations
+
+Native save slot selection still preserves complete Xbox save environments rather than rewriting the autosave pointer. In-game Load Game may be necessary. Unrecognized external loaders/configuration locations, VISE and VIMP behavior cannot be guaranteed isolated; the manager only manages known locations and checks for several suspicious external loaders. Windows process-name checks are not exhaustive. Keep external backups, close the game during file operations, and use trusted mods/servers. Source tests under Linux/Xvfb simulate game and installer behavior; they are not native Windows integration tests. See `TEST_RESULTS.txt` and `CHANGELOG.md` for earlier release history.

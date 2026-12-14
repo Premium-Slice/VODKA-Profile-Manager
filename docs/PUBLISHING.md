@@ -1,0 +1,11 @@
+# Publishing on GitHub
+
+1. Review the MIT copyright notice and third-party notices; choose the public maintainer name if desired. Enable private vulnerability reporting and verify that no personal data or third-party binaries are tracked. The public-ready source ZIP intentionally excludes the private Free Roam archive.
+2. Create a new GitHub repository and upload/extract the source files (including the hidden `.github` and `.gitignore` entries). Keep the source files in the repository root; current app resource lookup expects sibling `icons` and `starter_saves` directories.
+3. Commit to `main`. Open Actions and inspect the Linux regression job and Windows build job. The Windows build produces the EXE and a SHA-256 checksum artifact. This workflow is supplied, not yet executed on GitHub.
+4. Download the Windows artifact. On a separate Windows user account or disposable machine, run the acceptance tests in `TESTING.md`; verify no Python is required and the executable icon is embedded. Confirm the actual bundle's third-party license notices and retain them in the distribution. Do not bypass antivirus protections just to make it run.
+5. Tag the reviewed commit `v1.0.0-rc.4`. A tag triggers both test jobs and creates a **draft prerelease**, not a public stable release. Review its files and release notes, test the exact attached binary, then publish the prerelease manually. If GitHub permissions prevent draft creation, upload the artifact to a manually created draft instead.
+6. Only after privacy and redistribution review, add a cleaned, tested starter archive if permitted, update its SHA-256 in `starter.py`, and add it intentionally to the Git index. Otherwise leave the starter optional and instruct players to import their own saves. Never commit actual profile data or personal game settings.
+7. Use patch tags for bug fixes and stable `v1.0.0` only after passing practical Windows tests. Rebuild from the stable version with appropriate version metadata.
+
+The CI workflow uses GitHub-hosted runners and the GitHub CLI. No credentials are bundled. Review workflow/action versions and license requirements before enabling releases; consider pinning action commit SHAs under your maintenance policy.
