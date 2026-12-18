@@ -8,7 +8,7 @@
 </p>
 <p align="center"><a href="https://github.com/Premium-Slice/VODKA-Profile-Manager/releases"><strong>Download from GitHub Releases</strong></a></p>
 
-**Version 1.0.0-rc.5 — gameplay performance hotfix (source).** Unofficial community application. RC4 passed the Windows build and regression jobs; the maintainer reported gameplay performance issues. RC5 replaces external process polling with a native snapshot, pauses background inventory checks during gameplay and cleans the external launch environment. The new build needs real-world performance validation. Broader acceptance testing and VIMP data isolation verification remain outstanding. No game files, third-party executable mods or installers are included.
+**Version 1.0.0-rc.6 — installation update & VIMP isolation hotfix (source).** Unofficial community application. RC6 adds backup-first path review after VODKA updates and detects native VIMP files outside Multiplayer. RC5's low-overhead gameplay monitoring is retained. Broader Windows acceptance testing and VIMP data isolation verification remain outstanding. No game files, third-party executable mods or installers are included.
 
 ## Run
 
@@ -23,7 +23,7 @@
 - **Low-overhead gameplay monitoring:** native Windows process snapshots, ten-second in-game checks, and deferred background profile discovery. Automatic save synchronization resumes after confirmed exit. No game priority or affinity changes.
 
 - **Vanilla:** permanent, unmodified-profile intent; original internal storage key preserved.
-- **Multiplayer:** permanent launcher-only VIMP profile, independent from ordinary save/mod controls. VIMP's actual local data paths remain unverified.
+- **Multiplayer:** permanent launcher-only VIMP profile, independent from ordinary save/mod controls. VIMP's actual local data paths remain unverified. The standalone VIMP launcher handles server selection and installs its native plugin on join.
 - **Sandbox:** Kerosene (God Mode/Client Menu), F4 opens its in-game menu. More custom profiles, drag grouping, editable save labels, clone, import, export and recovery.
 - **Deploy:** apply the selected independent save environment and managed mods without launching. Appears for different profiles, changed snapshots, or detected mod/deployment metadata changes. Active records the last managed deployment, not proof of pristine game files.
 - **Mod management:** import trusted mods, enable/disable, replace matching packages with an archived previous copy, restore prior mod packages from recovery, and check/update Kerosene and VIMP with explicit approval. VIMP's external installer cannot be rolled back by the manager.
@@ -37,6 +37,8 @@ Private test packages may include a user-supplied Free Roam archive verified by 
 
 ## Safety and limitations
 
+**After a VODKA update:** close both launchers and the game. If the manager displays “Review required”, use Settings → Paths → Configure (or Verify changed installation). Confirm the real paths, back up and clear ownership if live saves may belong to another profile, then deploy the intended save. Recovery backups are unassigned and can be imported from Backups & recovery. Only retain existing ownership when you know the live saves belong to that exact profile. For Sandbox, VODKA → Mods must allow native mods, and Extra mods folder must be empty so external mods cannot bypass profile isolation. The manager leaves those launcher preferences unchanged.
+
 This tool manages known VODKA save and runtime locations, not every possible external loader, VISE or server-managed mod. The manager blocks recognized running processes, but process-name checks cannot guarantee all games are stopped. Do not open a game while it is moving files. VIMP isolation and real Windows installation behavior need independent verification. Save switching preserves whole native save environments; use in-game Load Game for a specific slot. Normal save deletion is recoverable (native shared slots may be hidden); permanent archive deletion is explicitly confirmed. Low-space checks estimate required bytes with a safety margin; separate backups remain essential. Metadata-based pending checks cannot detect every possible same-size, same-timestamp modification. Unrecognized configuration or newly generated files are not synced. Read `docs/TESTING.md` before publishing a stable release.
 
 ## Development
@@ -47,3 +49,4 @@ The MIT license applies to the original project code, not third-party games, mod
 
 ### Settings appearance
 The default interface scale is 125%; valid saved preferences are retained. Settings uses custom dark navigation, a DPI-aware window size, and independently scrollable pages on smaller displays. Changes to interface scale apply after restarting.
+

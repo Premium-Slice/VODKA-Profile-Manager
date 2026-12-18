@@ -60,3 +60,122 @@ class HardeningUI(unittest.TestCase):
         self.s.activate(STORY);self.app.selected=STORY;writejson(self.s.root/'transaction.json',{'fixture':True});self.app.render();self.assertEqual(self.app.start.cget('state'),'disabled');self.assertTrue(self.app.recover_button.winfo_manager())
     def test_settings_tabs(self):
         self.app.settings_home();self.w.update();d=self.top()[0];self.assertEqual(d.title(),'Settings');self.assertEqual(list(d.settings_tabs),['General','Paths','Backups','About']);self.assertEqual(d.settings_selected,'General')
+
+
+class UpdateCompatibilityTests(unittest.TestCase):
+    setUp=test_core.TestStore.setUp;tearDown=test_core.TestStore.tearDown
+
+    def test_in_place_update_can_be_verified_with_backup(self):
+        self.s.activate(STORY);(self.runtime/'vodka.exe').write_text('updated')
+        (self.slot/'0').write_text('new progress')
+        self.assertTrue(hardening.review_reason(self.s))
+        before=dict(self.s.cfg['paths'])
+        backups=self.s.review_installation(before,keep_active=True)
+        self.assertEqual(self.s.cfg['active']['profile'],STORY)
+        self.assertFalse(hardening.review_reason(self.s))
+        self.assertIsNone(json.loads((backups[0]/'origin.json').read_text())['active'])
+        self.assertEqual((backups[0]/'data'/self.slot.relative_to(self.title)/'0').read_text(),'new progress')
+        self.s.sync()
+        self.assertEqual((self.s.data(STORY)/self.slot.relative_to(self.title)/'0').read_text(),'new progress')
+
+    def test_vimp_replacement_requires_review_and_redeploy(self):
+        pkg=self.s.profile('Sandbox')/'mods'/'Kerosene.asi';pkg.write_text('trainer')
+        self.s.import_current('Sandbox')
+        e=self.s.entries('Sandbox')[0]
+        self.s.activate('Sandbox',e)
+        saved=self.s.data('Sandbox',e['snapshot'])/self.slot.relative_to(self.title)/'0'
+        self.assertEqual(saved.read_text(),'story')
+        (self.runtime/'mods'/'Kerosene.asi').unlink()
+        (self.runtime/'mods'/'VIMP.asi').write_text('foreign')
+        (self.runtime/'mods'/'ViceHook.dll').write_text('hook')
+        (self.slot/'0').write_text('unverified live progress')
+        self.assertIn('VIMP',hardening.review_reason(self.s))
+        with self.assertRaisesRegex(ValueError,'VIMP'):self.s.sync()
+        with self.assertRaisesRegex(ValueError,'VIMP'):self.s.activate('Sandbox',e)
+        with self.assertRaises(ValueError):self.s.review_installation(self.s.cfg['paths'],keep_active=True)
+        backups=self.s.review_installation(self.s.cfg['paths'])
+        self.assertIsNone(self.s.cfg['active'])
+        self.assertEqual(saved.read_text(),'story')
+        self.assertEqual((backups[0]/'runtime'/'mods'/'VIMP.asi').read_text(),'foreign')
+        self.assertEqual((backups[0]/'data'/self.slot.relative_to(self.title)/'0').read_text(),'unverified live progress')
+        self.s.activate('Sandbox',e)
+        self.assertFalse((self.runtime/'mods'/'VIMP.asi').exists())
+        self.assertEqual((self.runtime/'mods'/'Kerosene.asi').read_text(),'trainer')
+        self.assertFalse(hardening.review_reason(self.s))
+        self.assertTrue(backups[0].exists())
+
+    def test_path_change_preserves_old_and_new_even_without_old_executable(self):
+        self.s.activate(STORY)
+        new=self.p/'replacement';new.mkdir()
+        for name in ('vodka.exe','vodka-launcher.exe'):(new/name).touch()
+        title=new/'7952987A';shutil.copytree(self.title,title)
+        (title/self.slot.relative_to(self.title)/'0').write_text('different')
+        (self.runtime/'vodka.exe').unlink()
+        paths={'title':str(title),'runtime':str(new/'vodka.exe'),'launcher':str(new/'vodka-launcher.exe')}
+        backups=self.s.review_installation(paths)
+        self.assertEqual(len(backups),2)
+        self.assertIsNone(self.s.cfg['active'])
+        self.assertEqual(self.s.paths(),(title.resolve(),(new/'vodka-launcher.exe').resolve(),new.resolve()))
+        self.assertEqual([(b/'data'/self.slot.relative_to(self.title)/'0').read_text() for b in backups],['story','different'])
+        self.assertEqual((self.slot/'0').read_text(),'story')
+        self.assertEqual((title/self.slot.relative_to(self.title)/'0').read_text(),'different')
+
+    def test_review_checks_game_closed_and_preserves_state_on_failure(self):
+        self.s.activate(STORY);before=json.loads(self.s.file.read_text(encoding='utf-8'))
+        (self.runtime/'vodka.exe').write_text('new')
+        def fail():raise ValueError('Game running')
+        with self.assertRaisesRegex(ValueError,'Game running'):self.s.review_installation(self.s.cfg['paths'],check_closed=fail)
+        self.assertEqual(self.s.cfg,before)
+        with patch.object(self.s,'_capture_locations',side_effect=OSError('backup failed')):
+            with self.assertRaises(OSError):self.s.review_installation(self.s.cfg['paths'])
+        self.assertEqual(self.s.cfg,before)
+        self.assertEqual((self.slot/'0').read_text(),'story')
+
+    def test_native_toggle_and_external_mod_folder(self):
+        from discovery import verify_launcher_mods
+        cfg=self.runtime/'launcher-config.json';roots=self.s.paths()
+        with patch.dict('os.environ',{'LARP_MODS_DIR':''}):
+            writejson(cfg,{'paths':{'larpExe':str(self.runtime/'vodka.exe'),'dataDir':str(self.title.parent)},'launch':{'disableNativeMods':True}})
+            verify_launcher_mods(*roots)
+            with self.assertRaisesRegex(ValueError,'Native mods'):verify_launcher_mods(*roots,requires_mods=True)
+            writejson(cfg,{'paths':{'modsDir':str(self.p/'external')}})
+            with self.assertRaisesRegex(ValueError,'Extra mods folder'):verify_launcher_mods(*roots)
+            writejson(cfg,{'paths':{'larpExe':str(self.p/'somewhere'/'vodka.exe')}})
+            with self.assertRaisesRegex(ValueError,'different runtime'):verify_launcher_mods(*roots)
+
+    def test_off_plugin_is_not_active_and_vimp_session_is(self):
+        self.s.activate(STORY)
+        mods=self.runtime/'mods';(mods/'VIMP.asi.off').touch()
+        self.assertFalse(hardening.review_reason(self.s))
+        (mods/'VIMP').mkdir();(mods/'VIMP'/'mods-state.json').write_text('{}')
+        self.assertIn('VIMP',hardening.review_reason(self.s))
+
+    def test_vimp_package_cannot_be_deployed_as_sandbox(self):
+        self.s.activate(STORY)
+        (self.s.profile('Sandbox')/'mods'/'VIMP.asi').touch()
+        with self.assertRaisesRegex(ValueError,'VIMP is included'):self.s.activate('Sandbox')
+        self.assertEqual(self.s.cfg['active']['profile'],STORY)
+        self.assertFalse((self.runtime/'mods'/'VIMP.asi').exists())
+
+class UpdateCompatibilityUI(unittest.TestCase):
+    setUp=test_v04.TestUI.setUp;tearDown=test_v04.TestUI.tearDown
+    setUpFixture=test_v04.TestUI.setUpFixture;tearDownFixture=test_v04.TestUI.tearDownFixture
+    top=test_v04.TestUI.top;widgets=test_v04.TestUI.widgets
+
+    def test_active_installation_fields_are_editable_and_browse_enabled(self):
+        self.s.activate(STORY);self.app.settings();self.w.update()
+        d=self.top()[0]
+        entries=[c for c in self.widgets(d) if isinstance(c,tk.Entry)]
+        browse=[c for c in self.widgets(d) if isinstance(c,tk.Button) and c.cget('text')=='Browse']
+        self.assertGreaterEqual(len(entries),4);self.assertEqual(len(browse),4)
+        self.assertTrue(all(c.cget('state')=='normal' for c in entries+browse))
+        self.assertEqual(entries[0].get(),self.s.cfg['paths']['launcher'])
+        with patch.object(self.appmod.filedialog,'askopenfilename',return_value=str(self.runtime/'vodka-launcher.exe')) as picker:
+            browse[0].invoke();picker.assert_called_once()
+
+    def test_changed_installation_shows_review_and_opens_paths(self):
+        self.s.activate(STORY);self.app.selected=STORY
+        (self.runtime/'vodka.exe').write_text('updated')
+        self.app.render();self.assertIn('Review required',self.app.active_status.cget('text'))
+        with patch.object(self.app,'settings') as settings:
+            self.app.deploy();settings.assert_called_once()

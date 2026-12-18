@@ -1,3 +1,12 @@
+# 1.0.0-rc.6 — Installation update & VIMP isolation hotfix
+
+- Make the Paths fields and Browse buttons editable during an existing deployment. Back up before changing a bound installation or confirming a replaced executable.
+- Clearly flag an outdated deployment; if ownership is uncertain, preserve live saves and mods in an unassigned recovery backup before clearing it. Permit retaining ownership only after explicit confirmation of unchanged locations and no detected native VIMP session.
+- Detect VIMP/SixM/VodkaMP plugins and VIMP's server-mod state outside Multiplayer; do not synchronize potentially mixed live saves into a single-player profile. Refuse to deploy VIMP inside a single-player profile.
+- Validate VODKA's selected runtime, data path, native mods preference and extra mods folder before starting a profile. Do not rewrite the official launcher settings or move external mod folders.
+- Keep the standalone VIMP launcher for server selection. Keep RC5's low-overhead in-game monitoring unchanged.
+- Add update, path review, recovery, mod isolation and editable-path regression tests.
+
 # 1.0.0-rc.5 — Gameplay performance hotfix
 
 - Replace recurring tasklist subprocesses with a native Windows process snapshot; check every ten seconds during gameplay.
@@ -226,3 +235,4 @@ If interrupted: close all game/launcher processes, open Settings → Recover tra
 ## Testing
 
 `python -m unittest -v` tests synthetic save trees, Story protection, independent progress, importing/exporting, loader deployment/removal, manual discovery, ZIP path traversal and interrupted swap recovery. v0.2 adds synthetic tests for setup assignment, numbered names, folder imports, archive/hide/restore, portable discovery, stable no-op settings writes and the SixM release/digest/URL guards (16 tests total). The Tk UI was smoke-tested under Linux/Xvfb, including centered profile dialog and retained unchanged cards, radio selection and SixM dialog. DPI-aware PNG controls are bundled at multiple sizes; the app retains unchanged profile widgets and updates selected save controls in place. Windows rendering and residual flicker have not been visually tested. Windows process checks, file notifications, actual game loading and the SixM integration have not been run against a real Windows VODKA installation. Use a disposable test profile first. No third-party code or mods are included.
+

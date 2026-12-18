@@ -479,8 +479,8 @@ class Store:
                         if x.name.lower()!='xinput1_4.dll' or not x.is_file(): raise ValueError('Unsupported root mod file: '+x.name)
                         merge(x,dst/'xinput1_4.dll')
             else: merge(q,dst/'mods'/q.name)
-    def paths(self):
-        p=self.cfg['paths']; title=Path(p['title']).resolve(); exe=Path(p['launcher']).resolve(); game=Path(p['runtime']).resolve()
+    def paths(self,config=None):
+        p=self.cfg['paths'] if config is None else config; title=Path(p['title']).resolve(); exe=Path(p['launcher']).resolve(); game=Path(p['runtime']).resolve()
         if title.name.upper()!=TITLE or not title.is_dir() or exe.name.lower()!='vodka-launcher.exe' or not exe.is_file() or game.name.lower()!='vodka.exe' or not game.is_file(): raise ValueError('Configure the real VODKA launcher, runtime and 7952987A title folder first.')
         if any(x.is_relative_to(self.root) or self.root.is_relative_to(x) for x in (title,game.parent)): raise ValueError('Manager data must be outside the live game folders.')
         return title,exe,game.parent
@@ -491,13 +491,64 @@ class Store:
         if routine and active:
             existing=matching_routine_backup(self,active,title,runtime)
             if existing:return existing
+        return self._capture_locations(title,runtime,active,reason,routine and bool(active))
+    def _capture_locations(self,title,runtime,active,reason,routine=False):
+        # Review can preserve old folders even after an executable was moved.
+        title,runtime=Path(title),Path(runtime)
+        for q in (title,runtime):
+            if not q.is_absolute() or q==q.parent or q.is_relative_to(self.root) or self.root.is_relative_to(q):
+                raise ValueError('Unsafe previous installation location. Restore a valid path first.')
+            if q.exists() and not q.is_dir():raise ValueError('An installation folder is not a directory.')
+        if title.name.upper()!=TITLE:raise ValueError('Invalid previous title data folder.')
         from hardening import size,space
         space([(self.root,sum(size(base/k) for base,keys in ((title,('saves','storage')),(runtime,('mods','xinput1_4.dll'))) for k in keys))])
-        b=self.root/'backups'/stamp(); b.mkdir(); self.copydata(title,b/'data'); (b/'runtime').mkdir()
-        for k in ('mods','xinput1_4.dll'):
-            if (runtime/k).exists(): copytree(runtime/k,b/'runtime'/k)
-        writejson(b/'origin.json',{'active':self.cfg.get('active') if record_active else None,'source':str(title),'reason':reason,**({'automatic_kind':'deployment'} if routine and active else {})})
+        b=self.root/'backups'/stamp(); b.mkdir()
+        try:
+            self.copydata(title,b/'data'); (b/'runtime').mkdir()
+            for k in ('mods','xinput1_4.dll'):
+                if (runtime/k).exists():copytree(runtime/k,b/'runtime'/k)
+            writejson(b/'origin.json',{'active':active,'source':str(title),'runtime_source':str(runtime),'reason':reason,**({'automatic_kind':'deployment'} if routine else {})})
+        except Exception:
+            shutil.rmtree(b);raise
         return b
+    def review_installation(self,new_paths,keep_active=False,check_closed=None,sixm=None):
+        """Backup-first path change/revalidation. Never silently adopt unknown live saves."""
+        from hardening import path_state, native_multiplayer
+        if (self.root/'transaction.json').exists():raise ValueError('Recover the interrupted transaction first.')
+        if check_closed:check_closed()
+        new=self.paths(new_paths)
+        old_paths=self.cfg['paths'];active=self.cfg.get('active')
+        recorded=(active or {}).get('path_state') or {}
+        valid_old=None
+        try:valid_old=self.paths(old_paths)
+        except (KeyError,ValueError,OSError):pass
+        same=valid_old==new and (not recorded or all(str(q)==recorded.get(k) for k,q in zip(('title','launcher','runtime'),new)))
+        if keep_active and (not active or not same or active['profile']==MULTI or native_multiplayer(new[2])):
+            raise ValueError('Cannot keep previous ownership. Back up and clear the deployment instead.')
+        locations=[]
+        if active:
+            if recorded:
+                locations.append((Path(recorded['title']).resolve(),Path(recorded['runtime']).resolve()))
+            if old_paths.get('title') and old_paths.get('runtime'):
+                locations.append((Path(old_paths['title']).resolve(),Path(old_paths['runtime']).resolve().parent))
+        locations.append((new[0],new[2]))
+        backups=[]
+        for title,runtime in dict.fromkeys(locations):
+            if check_closed:check_closed()
+            backups.append(self._capture_locations(title,runtime,None,'Installation verification (unassigned live data)'))
+        if check_closed:check_closed()
+        previous=json.loads(json.dumps(self.cfg))
+        try:
+            self.cfg['paths']=dict(zip(('title','launcher','runtime'),(str(new[0]),str(new[1]),str(new[2]/'vodka.exe'))))
+            if sixm is not None:self.cfg['sixm']=sixm
+            if keep_active:
+                # Keep the runtime/mod baseline; accept only the confirmed executable update.
+                self.cfg['active']['path_state']=path_state(self)
+            else:self.cfg['active']=None
+            self.save()
+        except Exception:
+            self.cfg=previous;raise
+        return backups
     def sync(self,check_closed=None):
         from reliability import tree_signature, sync_configs
         a=self.cfg.get('active')
@@ -505,11 +556,15 @@ class Store:
         if check_closed:check_closed()
         if (self.root/'transaction.json').exists():raise ValueError('Recover the interrupted transaction before synchronizing.')
         title,_,runtime=self.paths()
+        from hardening import review_reason
+        reason=review_reason(self)
+        if reason:raise ValueError(reason+' Open Settings → Paths → Verify changed installation to back up and review before synchronizing.')
         # VIMP local writes are not attributed to story saves. Preserve via normal capture on switch.
         if a['profile']==MULTI:return (False,0,0)
         if not (self.profiles/a['profile']).is_dir():raise ValueError('The active profile folder is missing. Restore it before syncing or deploying; live progress has not been overwritten.')
-        from hardening import path_state, space, size, desired, runtime_state
-        if a.get('path_state') and a['path_state']!=path_state(self):raise ValueError('VODKA installation or executable changed since deployment. Back up and verify paths before synchronizing.')
+        from discovery import verify_launcher_mods
+        verify_launcher_mods(title,self.paths()[1],runtime)
+        from hardening import space, size, desired, runtime_state
         dst=self.data(a['profile'],a.get('snapshot'))
         # Do not replace saved progress with an unexpected empty live tree.
         if slots(dst) and not slots(title):raise ValueError('Live saves are unexpectedly empty. Existing profile data preserved; review the live path.')
@@ -561,6 +616,9 @@ class Store:
         if (self.root/'transaction.json').exists(): raise ValueError('An interrupted transaction needs recovery first.')
         from hardening import preflight, desired, runtime_state, path_state, log
         if check_closed:check_closed()
+        from hardening import review_reason
+        reason=review_reason(self)
+        if reason:raise ValueError(reason+' Verify changed installation in Settings → Paths before deploying.')
         self.profile(n);sn=e['snapshot'] if e else None
         preflight(self,n,sn)
         title,_,runtime=self.paths(); self.initialize(); self.sync(check_closed); b=self.capture(routine=True); log(self,'Preparing managed deployment')
@@ -571,6 +629,9 @@ class Store:
             sn=None; (stage/'data').mkdir()
         else:self.copydata(self.data(n,sn),stage/'data')
         self.build_mods(n,stage/'runtime')
+        from hardening import native_multiplayer
+        if n!=MULTI and native_multiplayer(stage/'runtime'):
+            raise ValueError('VIMP is included in this profile’s mods. Disable or remove that package; use the Multiplayer profile for VIMP.')
         # Stage on each destination volume. Never overwrite in place; journal old/new paths before rename.
         moves=[]
         for base,src,keys in [(title,stage/'data',('saves','storage')),(runtime,stage/'runtime',('mods','xinput1_4.dll'))]:
@@ -630,3 +691,4 @@ class Store:
     def discard(self,p):
         # Backup captured before transaction; keep old paths as additional recoverable archive.
         folder=self.root/'archive'/('transaction-'+stamp());folder.mkdir();shutil.move(str(p),str(folder/'payload'));writejson(folder/'origin.json',{'reason':'Transaction recovery files'})
+

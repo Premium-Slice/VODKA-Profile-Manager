@@ -4,7 +4,7 @@ from tkinter import ttk, filedialog, messagebox, simpledialog, font as tkfont
 from pathlib import Path
 from datetime import datetime
 from core import Store, STORY, MULTI, PINNED, DEFAULTS, keyname, slots, save_fingerprint
-from discovery import installations, guess, data_candidates, configured_data
+from discovery import installations, guess, data_candidates, configured_data, verify_launcher_paths, verify_launcher_mods
 
 ROOT=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'VodkaProfileManager'
 ICONS={'book-open':'▤','flame':'♨','users':'♟','gamepad-2':'✥','flask-conical':'⚗','car':'▣','camera':'◉','shield':'⬟','zap':'ϟ','globe':'◎','star':'★','skull':'☠','rocket':'▲','wrench':'⚒','map':'◇'}
@@ -381,11 +381,13 @@ class App:
         if self.file_busy:
             self.deploy_button.config(state='disabled');return
         a=(self.s.cfg.get('active') or {}).get('profile');active='Active deployment: '+display_name(a) if a else 'No managed profile deployed'
+        review=hardening.review_reason(self.s) if a and self.game_state=='closed' and not self.sync_pending else ''
+        if review:active='Last deployed: '+display_name(a)+' · Review required'
         if self.game_state=='running':active+=' · Running'
         selected_entry=next((e for e in self.s.entries(self.selected) if e['id']==self.saveid),None) if self.selected else None
         pending=self.game_state=='closed' and not self.sync_pending and hardening.pending(self.s,self.selected,selected_entry['snapshot'] if selected_entry else None)
         recorded=self.s.cfg.get('active') or {}
-        if a and self.game_state=='closed' and not self.sync_pending and recorded.get('runtime_state') is not None:
+        if a and not review and self.game_state=='closed' and not self.sync_pending and recorded.get('runtime_state') is not None:
             try:
                 if recorded['runtime_state']!=hardening.runtime_state(self.s) or recorded.get('path_state')!=hardening.path_state(self.s):active+=' · External changes'
             except (ValueError,OSError,KeyError):active+=' · Verify installation'
@@ -397,7 +399,7 @@ class App:
         ds='normal' if enabled else 'disabled'
         if self.deploy_button.cget('state')!=ds:self.deploy_button.config(state=ds)
         for n,(_,_,header,_,_) in self.cards.items():
-            self.show_packed(header._active,n==a,side='right',padx=(4,8))
+            self.show_packed(header._active,n==a and not review,side='right',padx=(4,8))
         if self.selected:
             e=next((e for e in self.s.entries(self.selected) if e['id']==self.saveid),None); summary=display_name(self.selected)+' · '+(e['name'] if e else 'New / existing game')
         else:summary='Select a profile to start'
@@ -1236,13 +1238,7 @@ class App:
         d.deiconify();d.lift();d.focus_set()
         if os.name=='nt':self.apply_native_icon(d)
     def verify_installation(self,d):
-        if not messagebox.askyesno('Verify installation?', 'Back up the current live files and clear managed ownership without attributing them to a profile? Your stored saves remain unchanged. You can then import the current save or deploy a known save.',parent=d):return
-        def work():
-            assert_closed()
-            if (self.s.root/'transaction.json').exists():raise ValueError('Recover the interrupted transaction first.')
-            if self.path_conflict():raise ValueError('Correct the actual data path in Settings first.')
-            self.s.capture(record_active=False,reason='Installation verification');self.s.cfg['active']=None;self.s.save()
-        self.run_job('Backing up current installation',work,lambda _:self.status.config(text='Installation verified · No managed profile deployed'),d)
+        d.destroy();self.settings(verify=True)
     def export_profile_ui(self,d):
         n=self.selected
         if not n or n==MULTI:messagebox.showinfo('Export profile','Select a single-player profile first.',parent=d);return
@@ -1262,15 +1258,15 @@ class App:
         def done(n):
             self.selected=n;self.saveid=None;d.destroy();self.status.config(text='Profile imported · Not deployed')
         self.run_job('Importing profile',lambda:hardening.import_profile(self.s,path),done,d)
-    def settings(self,initial=None,setup=False,candidates=()):
-        d=self.dialog('Locate VODKA' if setup else 'VODKA settings');d.geometry('775x750' if len(candidates)>1 else '775x680');f=tk.Frame(d,bg=CARD);f.pack(fill='both',expand=True,padx=15,pady=15);p=initial if initial is not None else self.s.cfg['paths']; default=Path(os.environ.get('APPDATA',str(Path.home())))/'app.skuza.vodka'/'data'/'7952987A'; vals={}
-        if len(candidates)>1 and not self.s.cfg.get('active'):
+    def settings(self,initial=None,setup=False,candidates=(),verify=False):
+        d=self.dialog('Locate VODKA' if setup else 'VODKA settings');d.geometry('775x750' if len(candidates)>1 or self.s.cfg.get('active') else '775x680');f=tk.Frame(d,bg=CARD);f.pack(fill='both',expand=True,padx=15,pady=15);p=initial if initial is not None else self.s.cfg['paths']; default=Path(os.environ.get('APPDATA',str(Path.home())))/'app.skuza.vodka'/'data'/'7952987A'; vals={}
+        if len(candidates)>1:
             self.label(f,'Detected installations',bold=True).pack(fill='x');choice=ttk.Combobox(f,values=[str(q) for q in candidates],state='readonly');choice.pack(fill='x',pady=3);choice.set('Choose an installation…')
             def picked(ev):
                 for k,v in guess(choice.get()).items():vals[k].set(v)
             choice.bind('<<ComboboxSelected>>',picked)
         for k,label,initial in [('launcher','VODKA launcher (vodka-launcher.exe)',''),('runtime','VODKA runtime (vodka.exe)',''),('title','Title data folder (7952987A)',str(default))]:
-            self.label(f,label,bold=True).pack(fill='x',pady=(8,3));r=tk.Frame(f,bg=CARD);r.pack(fill='x');v=tk.StringVar(value=p.get(k,initial));vals[k]=v;en=tk.Entry(r,textvariable=v,font=('Segoe UI',13));en.pack(side='left',fill='x',expand=True,ipady=5);en.config(state='readonly' if self.s.cfg.get('active') else 'normal')
+            self.label(f,label,bold=True).pack(fill='x',pady=(8,3));r=tk.Frame(f,bg=CARD);r.pack(fill='x');v=tk.StringVar(value=p.get(k,initial));vals[k]=v;en=tk.Entry(r,textvariable=v,font=('Segoe UI',13));en.pack(side='left',fill='x',expand=True,ipady=5);en.config(state='normal')
             def browse(k=k,v=v):
                 x=filedialog.askdirectory(parent=d) if k=='title' else filedialog.askopenfilename(parent=d,filetypes=[('Executable','*.exe')]);
                 if x:v.set(x)
@@ -1278,35 +1274,60 @@ class App:
                     vals['runtime'].set(str(Path(x).parent/'vodka.exe')); ds=data_candidates(Path(x).parent)
                     if len(ds)==1:vals['title'].set(str(ds[0]))
             self.btn(r,'Browse',browse).pack(side='right',padx=4)
-            if self.s.cfg.get('active'):r.winfo_children()[-1].config(state='disabled')
-        if not self.s.cfg.get('active'):
-            self.btn(f,'Find data folder',lambda:self.find_title_folder(d,vals)).pack(anchor='e',pady=3)
+        self.btn(f,'Find data folder',lambda:self.find_title_folder(d,vals)).pack(anchor='e',pady=3)
         self.label(f,'Use VODKA → Game Paths to verify the actual data folder. Close both VODKA processes before switching. Existing mods will be preserved in a separate profile.',size=9,mut=True,wrap=540).pack(fill='x',pady=9)
-        if self.path_conflict() and self.s.cfg.get('active'):
-            def correct_path():
-                explicit,_=configured_data(Path(self.s.cfg['paths']['runtime']).parent)
-                if len(explicit)!=1:messagebox.showinfo('Save location','Cannot uniquely determine the configured live path. Check VODKA settings.',parent=d);return
-                new=explicit[0]
-                if not messagebox.askyesno('Correct live path?', 'Back up both locations and clear the previous active deployment? Existing profile saves remain untouched. The new location is not assumed to be Vanilla.',parent=d):return
-                def work():
-                    assert_closed();self.s.rebind_live_path(new)
-                def done(_):
-                    d.destroy();self.scan_story_notice();self.status.config(text='Live path corrected · Import Current Save if desired')
-                self.run_job('Correcting live data path',work,done,d)
-            self.btn(f,'Correct detected live path',correct_path).pack(fill='x',pady=5)
+        reason=hardening.review_reason(self.s)
+        if reason or self.s.cfg.get('active') or verify:
+            msg=(reason+' ' if reason else '')+'You can edit paths while a profile is deployed. Changes require a recovery backup before ownership is updated.'
+            notice=self.label(f,msg,mut=True,wrap=540,size=9);notice.pack(fill='x',pady=(2,8))
+        if self.path_conflict():
+            explicit,_=configured_data(Path(self.s.cfg['paths']['runtime']).parent)
+            if len(explicit)==1:
+                self.btn(f,'Use detected live data path',lambda:vals['title'].set(str(explicit[0]))).pack(fill='x',pady=4)
         self.label(f,'Optional VIMP launcher (.exe)',bold=True).pack(fill='x',pady=(4,3)); sr=tk.Frame(f,bg=CARD);sr.pack(fill='x');six=tk.StringVar(value=self.s.cfg.get('sixm',''));tk.Entry(sr,textvariable=six).pack(side='left',fill='x',expand=True,ipady=4)
         def choose_six():
             x=filedialog.askopenfilename(parent=d,filetypes=[('Executable','*.exe')]);
             if x:six.set(x)
         self.btn(sr,'Browse',choose_six).pack(side='right',padx=4)
-        def save():
-            old=self.s.cfg['paths'];self.s.cfg['paths']={k:v.get().strip() for k,v in vals.items()}
+        def save(force=False):
+            new={k:v.get().strip() for k,v in vals.items()};six_path=six.get().strip()
             try:
-                self.s.paths()
-                if six.get() and (not Path(six.get()).is_file() or Path(six.get()).suffix.lower()!='.exe'):raise ValueError('Choose a valid VIMP launcher executable.')
-                self.s.cfg['sixm']=six.get();self.s.save();d.destroy();self.ready=True;self.detect_sixm();self.scan_story_notice();self.render()
-            except Exception as e:self.s.cfg['paths']=old;messagebox.showerror('Settings',str(e),parent=d)
-        self.btn(f,'Save settings',save,primary=True).pack(fill='x');r=tk.Frame(f,bg=CARD);r.pack(fill='x',pady=6);self.btn(r,'Open manager folder',lambda:openfolder(self.s.root)).pack(side='left');self.btn(r,'Recover transaction',lambda:self.guard(lambda:(assert_closed(),self.s.recover()))).pack(side='right'); self.btn(f,'Backups & recovery',lambda:self.recovery_manager(d)).pack(fill='x',pady=5);self.btn(f,'Cancel',d.destroy).pack(fill='x',pady=5);self.show_dialog(d)
+                roots=self.s.paths(new);verify_launcher_paths(*roots)
+                if six_path and (not Path(six_path).is_file() or Path(six_path).suffix.lower()!='.exe'):raise ValueError('Choose a valid VIMP launcher executable.')
+                active=self.s.cfg.get('active');recorded=(active or {}).get('path_state') or {}
+                try:same=self.s.paths()==roots
+                except (OSError,ValueError,KeyError):same=False
+                same=same and (not recorded or all(str(q)==recorded.get(k) for k,q in zip(('title','launcher','runtime'),roots)))
+                review=bool(force or verify or (active and (not same or hardening.review_reason(self.s))))
+                if review:
+                    keep=False
+                    message='Back up available live saves and mods, then clear deployment ownership? Stored profile saves remain unchanged. Unsynced live saves can be restored from Backups & recovery.'
+                    if active and same and active['profile']!=MULTI and not hardening.native_multiplayer(roots[2]) and not force and not verify:
+                        choice=messagebox.askyesnocancel('Verify changed installation', 'The locations are unchanged. Does the current live save definitely belong to '+display_name(active['profile'])+'?\n\nYes: back up, accept the executable update and keep ownership.\nNo: back up and clear ownership without assigning live progress.\nCancel: leave everything unchanged.',parent=d)
+                        if choice is None:return
+                        keep=choice
+                    elif not messagebox.askyesno('Verify changed installation',message,parent=d):return
+                    def check():
+                        assert_closed()
+                        names=processes()
+                        for path in (self.s.cfg.get('sixm'),six_path):
+                            if path and Path(path).name.lower() in names:raise ValueError('Close the configured VIMP launcher before verifying paths.')
+                    def work():
+                        verify_launcher_paths(*self.s.paths(new))
+                        return self.s.review_installation(new,keep_active=keep,check_closed=check,sixm=six_path)
+                    def done(_):
+                        self.sync_pending=False;d.destroy();self.ready=True;self.detect_sixm();self.scan_story_notice()
+                        self.status.config(text='Installation verified · Ownership retained' if keep else 'Installation verified · Live files backed up · Deploy a profile')
+                    self.run_job('Backing up and verifying paths',work,done,d);return
+                assert_closed()
+                old=self.s.cfg['paths'];old_six=self.s.cfg.get('sixm','')
+                try:
+                    self.s.cfg['paths']=new;self.s.cfg['sixm']=six_path;self.s.save()
+                except Exception:
+                    self.s.cfg['paths']=old;self.s.cfg['sixm']=old_six;raise
+                d.destroy();self.ready=True;self.detect_sixm();self.scan_story_notice();self.render()
+            except Exception as e:messagebox.showerror('Settings',str(e),parent=d)
+        self.btn(f,'Save / verify paths' if reason or verify else 'Save settings',save,primary=True).pack(fill='x');r=tk.Frame(f,bg=CARD);r.pack(fill='x',pady=6);self.btn(r,'Open manager folder',lambda:openfolder(self.s.root)).pack(side='left');self.btn(r,'Recover transaction',lambda:self.guard(lambda:(assert_closed(),self.s.recover()))).pack(side='right'); self.btn(f,'Backups & recovery',lambda:self.recovery_manager(d)).pack(fill='x',pady=5);self.btn(f,'Cancel',d.destroy).pack(fill='x',pady=5);self.show_dialog(d)
     def find_title_folder(self,parent,vals):
         path=Path(vals['launcher'].get()).parent;found=data_candidates(path)
         if len(found)==1:vals['title'].set(str(found[0]));return
@@ -1438,6 +1459,9 @@ class App:
         if (self.s.root/'transaction.json').exists():self.recover_transaction();return
         if not self.s.cfg['paths']:
             self.settings();return
+        reason=hardening.review_reason(self.s)
+        if reason:
+            self.status.config(text=reason+' Verify paths before switching.');self.settings();return
         if self.path_conflict():
             self.scan_story_notice();self.render();self.open_story_notice();return
         n=self.selected;e=next((e for e in self.s.entries(n) if e['id']==self.saveid),None)
@@ -1454,7 +1478,9 @@ class App:
             if not messagebox.askyesno('Multiplayer data location', 'VIMP manages its own session and mods. The manager will back up and isolate the configured VODKA save location, but VIMP may use a different path. Verify VIMP uses your configured installation. Continue?',parent=self.w):return
             self.s.cfg['vimp_isolation_ack']=True;self.s.save()
         def go():
-            assert_closed(); title,launcher,runtime=self.s.paths(); six=Path(self.s.cfg['sixm']) if self.s.cfg.get('sixm') else None
+            assert_closed(); title,launcher,runtime=self.s.paths()
+            verify_launcher_mods(title,launcher,runtime,requires_mods=n==MULTI or any(q.name not in self.s.cfg['profiles'][n].get('disabled',[]) for q in self.s.mods(n)))
+            six=Path(self.s.cfg['sixm']) if self.s.cfg.get('sixm') else None
             if six and six.name.lower() in processes():raise ValueError('Close the VIMP launcher before switching profiles.')
             if n==MULTI:
                 if not six or not six.is_file():raise ValueError('Configured VIMP launcher was not found.')
@@ -1502,3 +1528,4 @@ if __name__=='__main__':
         App(w,store);w.mainloop()
     except Exception:
         traceback.print_exc(); messagebox.showerror('VODKA Profile Manager',traceback.format_exc(),parent=w)
+

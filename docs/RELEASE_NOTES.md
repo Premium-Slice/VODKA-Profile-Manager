@@ -1,8 +1,9 @@
-# RC5 — Gameplay performance hotfix
+# RC6 — Installation update & VIMP isolation hotfix
 
-- Native Windows process snapshots replace repeated `tasklist.exe` launches.
-- Gameplay checks run at ten-second intervals; background folder discovery and pending mod inventory checks are deferred until exit.
-- Two clean process observations confirm session exit; fresh safety checks still run before save operations.
-- External VODKA/VIMP launches no longer inherit PyInstaller's private DLL search directory or bundled runtime paths. Console process group is independent, but Task Manager may still group the game under its parent.
+- Editable Paths and Browse controls, with a backup-first review when VODKA updates or the configured installation moves.
+- Revalidate a known deployment or back up and clear uncertain ownership without overwriting stored saves.
+- Detect native VIMP plugin/server-mod changes outside Multiplayer; prevent synchronization of potentially mixed progress.
+- Validate official launcher runtime/data settings, native mods and extra mods folder. The external VIMP launcher still handles server selection.
+- RC5 gameplay polling and launch environment improvements are unchanged.
 
-**Validation:** automated tests and a Windows build are required; actual gameplay performance has not been measured. Back up saves before testing this unsigned prerelease. VIMP data isolation and broader compatibility remain unverified. Public builds omit the unapproved starter archive.
+**Validation:** local filesystem regression tests pass; Windows build, desktop tests and actual VODKA/VIMP gameplay require validation. Close both launchers and back up saves before testing this unsigned prerelease. Public builds omit the unapproved starter archive.
