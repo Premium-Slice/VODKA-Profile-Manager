@@ -121,7 +121,7 @@ class UpdateCompatibilityTests(unittest.TestCase):
         self.assertEqual((title/self.slot.relative_to(self.title)/'0').read_text(),'different')
 
     def test_review_checks_game_closed_and_preserves_state_on_failure(self):
-        self.s.activate(STORY);before=json.loads(self.s.file.read_text())
+        self.s.activate(STORY);before=json.loads(self.s.file.read_text(encoding='utf-8'))
         (self.runtime/'vodka.exe').write_text('new')
         def fail():raise ValueError('Game running')
         with self.assertRaisesRegex(ValueError,'Game running'):self.s.review_installation(self.s.cfg['paths'],check_closed=fail)
