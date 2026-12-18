@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from core import safe_tree, stamp, copytree, unpack, keyname, readjson, writejson, PINNED
 
-VERSION='1.0.0-rc.5'
+VERSION='1.0.0-rc.6'
 
 def size(path):
     path=Path(path);safe_tree(path)
@@ -50,11 +50,36 @@ def path_state(store):
     title,exe,runtime=store.paths()
     return {'title':str(title),'launcher':str(exe),'runtime':str(runtime),'executables':[[p.name,p.stat().st_size,p.stat().st_mtime_ns] for p in (exe,runtime/'vodka.exe')]}
 
+def native_multiplayer(runtime):
+    """VIMP's launcher installs an ASI in the ordinary VODKA mods folder."""
+    mods=Path(runtime)/'mods'
+    if not mods.is_dir():return False
+    names={q.name.casefold() for q in mods.iterdir()}
+    return bool(names & {'vimp.asi','sixm.asi','vodkamp.asi'} or
+                (mods/'VIMP'/'mods-state.json').is_file() or
+                (mods/'SixM'/'mods-state.json').is_file() or '.vimp-disabled' in names)
+
+def review_reason(store):
+    """Check only at rest; never automatically trust new executables or foreign saves."""
+    a=store.cfg.get('active')
+    if not a:return ''
+    try:
+        current=path_state(store)
+        reasons=[]
+        if a.get('path_state') and a['path_state']!=current:
+            reasons.append('VODKA installation or executable changed since deployment.')
+        if a['profile']!=PINNED[1] and native_multiplayer(current['runtime']):
+            reasons.append('VIMP multiplayer files are active outside the selected profile.')
+        return ' '.join(reasons)
+    except (OSError,ValueError,KeyError,TypeError):
+        return 'The deployed VODKA installation is no longer available.'
+    return ''
+
 def pending(store,n,sn):
     a=store.cfg.get('active') or {}
     if not n or a.get('profile')!=n:return bool(n)
     try:
-        if a.get('snapshot')!=sn:return True
+        if a.get('snapshot')!=sn or review_reason(store):return True
         # Older deployments lack a baseline; show pending only when a recorded baseline differs.
         return (('desired' in a and a['desired']!=desired(store,n,sn)) or ('runtime_state' in a and a['runtime_state']!=runtime_state(store)) or ('path_state' in a and a['path_state']!=path_state(store)))
     except (OSError,ValueError,KeyError):return True
@@ -122,3 +147,4 @@ def import_profile(store,src):
             stage.rename(store.profiles/n);store.cfg['profiles'][n]=meta;store.discover();return n
         finally:
             if stage.exists():shutil.rmtree(stage)
+

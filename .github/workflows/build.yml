@@ -28,7 +28,7 @@ jobs:
           python-version: '3.12'
           architecture: 'x64'
       - name: Windows filesystem regression tests
-        run: python -m unittest -v test_core.TestStore test_v02.TestV02 test_v02.TestSixM test_v03.TestV03 test_v04.TestV04 test_v05.RecoveryTests test_v06.SaveTests test_v09.ReliabilityTests test_release.ReleaseStore test_updates.UpdateTests test_hardening.HardeningTests test_polish.RollingHistory
+        run: python -m unittest -v test_core.TestStore test_v02.TestV02 test_v02.TestSixM test_v03.TestV03 test_v04.TestV04 test_v05.RecoveryTests test_v06.SaveTests test_v09.ReliabilityTests test_release.ReleaseStore test_updates.UpdateTests test_hardening.HardeningTests test_hardening.UpdateCompatibilityTests test_polish.RollingHistory
       - name: Install pinned build dependencies
         run: python -m pip install -r requirements-build.txt
       - name: Compile standalone Windows executable
@@ -64,3 +64,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" release/VODKA-Profile-Manager.exe release/SHA256SUMS.txt --draft --prerelease --verify-tag --title "VODKA Profile Manager $GITHUB_REF_NAME" --notes-file docs/RELEASE_NOTES.md
+
