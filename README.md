@@ -8,7 +8,7 @@
 </p>
 <p align="center"><a href="https://github.com/Premium-Slice/VODKA-Profile-Manager/releases"><strong>Download from GitHub Releases</strong></a></p>
 
-**Version 1.0.0-rc.6 — installation update & VIMP isolation hotfix (source).** Unofficial community application. RC6 adds backup-first path review after VODKA updates and detects native VIMP files outside Multiplayer. RC5's low-overhead gameplay monitoring is retained. Broader Windows acceptance testing and VIMP data isolation verification remain outstanding. No game files, third-party executable mods or installers are included.
+**Version 1.0.0-rc.7 — manager updates & mod library improvements (source).** Unofficial community application. RC7 adds a verified Windows EXE updater, optional Sandbox Kerosene reminders, and cross-profile mod management. RC6 installation review and VIMP isolation and RC5 low-overhead game monitoring remain in place. No game files, third-party executable mods or installers are included.
 
 ## Run
 
@@ -18,15 +18,19 @@
 
 **Before updating:** close all game and multiplayer launchers and back up `%LOCALAPPDATA%\VodkaProfileManager` and your actual live save directory separately. Existing data is reused; no personal installation path is hardcoded.
 
+## Manager updates
+
+The standalone Windows EXE checks official published GitHub releases once at startup, when the game is closed. Settings → About provides a manual check and an automatic-check preference. Installation requires confirmation, verifies the release asset size and SHA-256, and replaces the executable after the manager exits; profiles, backups and live game files are left alone. The previous executable is retained in a sibling `.vpm-update-…` folder as `previous.exe` for manual recovery. Release candidates receive newer RC or stable releases; stable installations receive stable releases only. Source installations can check for updates but must update manually. Draft releases are not offered. The program is unsigned; the checksum verifies the GitHub-published asset, not independent publisher signing.
+
 ## Main features
 
 - **Low-overhead gameplay monitoring:** native Windows process snapshots, ten-second in-game checks, and deferred background profile discovery. Automatic save synchronization resumes after confirmed exit. No game priority or affinity changes.
 
 - **Vanilla:** permanent, unmodified-profile intent; original internal storage key preserved.
 - **Multiplayer:** permanent launcher-only VIMP profile, independent from ordinary save/mod controls. VIMP's actual local data paths remain unverified. The standalone VIMP launcher handles server selection and installs its native plugin on join.
-- **Sandbox:** Kerosene (God Mode/Client Menu), F4 opens its in-game menu. More custom profiles, drag grouping, editable save labels, clone, import, export and recovery.
+- **Sandbox:** Kerosene (God Mode/Client Menu) is optional; F4 opens its in-game menu when installed and enabled. Dismiss the reminder or restore it in Settings → General. More custom profiles, drag grouping, editable save labels, clone, import, export and recovery.
 - **Deploy:** apply the selected independent save environment and managed mods without launching. Appears for different profiles, changed snapshots, or detected mod/deployment metadata changes. Active records the last managed deployment, not proof of pristine game files.
-- **Mod management:** import trusted mods, enable/disable, replace matching packages with an archived previous copy, restore prior mod packages from recovery, and check/update Kerosene and VIMP with explicit approval. VIMP's external installer cannot be rolled back by the manager.
+- **Mod management:** right-click a mod to Copy, Cut, Paste, open its INI settings or folder, enable/disable, or Delete (archive). Right-click a destination profile or its Mods section to paste, including empty profiles. Copy and Cut preserve the complete package and enabled state; duplicates are never overwritten. Deploy to apply changes. Import, replace and recover packages, and check/update Kerosene and VIMP with explicit approval. VIMP's external installer cannot be rolled back by the manager.
 - **Backup and recovery:** free-space preflight, staging journal, prominent recovery lockout, raw archive visibility, rolling routine backups (one per relevant history group by default), explicit legacy-history cleanup, storage totals and automatic exit sync. Initial safety backups and explicitly deleted items remain recoverable.
 - **Portability:** Settings > General allows full profile ZIP export/import; binary inclusion is optional. Imported profiles never deploy automatically.
 - **Settings:** General, Paths, Backups, About; interface font/icon scaling applies after restart. Verify changed installation backs up live files and clears ownership; Copy diagnostic information supplies a path-free summary. No telemetry.

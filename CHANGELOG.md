@@ -1,3 +1,11 @@
+# 1.0.0-rc.7 — Manager updater & mod library
+
+- Check official published releases on startup or from Settings → About; verify size and SHA-256, stage the update, restart after replacing the standalone Windows EXE, and retain the previous executable.
+- Allow Sandbox without Kerosene; dismiss its reminder and restore it in Settings → General without changing the actual mod state.
+- Right-click mods to copy, cut, paste, edit detected INI files, open folders, enable/disable, or archive for recovery. Paste into another profile or an empty Mods section; refuse duplicates.
+- Preserve full packages and disabled state during transfer. Leave deployed files untouched until the user deploys.
+- Keep prior installation-review and low-overhead game monitoring safeguards.
+
 # 1.0.0-rc.6 — Installation update & VIMP isolation hotfix
 
 - Make the Paths fields and Browse buttons editable during an existing deployment. Back up before changing a bound installation or confirming a replaced executable.

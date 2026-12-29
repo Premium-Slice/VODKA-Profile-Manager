@@ -423,6 +423,63 @@ class Store:
     def mods(self,n):
         if n in PINNED:return []
         p=self.profile(n)/'mods'; safe_tree(p); return sorted([q for q in p.iterdir() if not q.name.startswith('.')],key=lambda q:q.name.casefold())
+    def mod_path(self,n,name):
+        if n in PINNED:raise ValueError('This profile does not manage ordinary mods.')
+        if keyname(name)!=name or name.startswith('.'):raise ValueError('Invalid mod package name.')
+        q=next((q for q in self.mods(n) if q.name==name),None)
+        if q is None:raise ValueError('The source mod is no longer installed.')
+        safe_tree(q);return q
+    def mod_settings(self,n,name):
+        q=self.mod_path(n,name)
+        return sorted((p for p in ([q] if q.is_file() else q.rglob('*')) if p.is_file() and p.suffix.casefold()=='.ini'),key=lambda p:str(p).casefold())
+    def transfer_mod(self,source,name,dest,move=False):
+        """Transfer a complete stored package, preserving its enabled/disabled state."""
+        if (self.root/'transaction.json').exists():raise ValueError('Recover the interrupted deployment first.')
+        q=self.mod_path(source,name)
+        if dest in PINNED:raise ValueError('This profile does not manage ordinary mods.')
+        if any(p.name.casefold()==name.casefold() for p in self.mods(dest)):
+            raise ValueError('Mod already installed in profile: '+dest)
+        target=self.profile(dest)/'mods'/name
+        src_meta=self.cfg['profiles'][source];dst_meta=self.cfg['profiles'][dest]
+        old_src=list(src_meta.get('disabled',[]));old_dst=list(dst_meta.get('disabled',[]))
+        disabled=name in old_src
+        # Never modify deployed runtime files. Stage copies locally; a cut uses an
+        # atomic rename within the manager library and does not delete the source first.
+        stage=target.parent/('.transfer-'+stamp())
+        try:
+            if move:q.rename(target)
+            else:
+                copytree(q,stage);stage.rename(target)
+            try:
+                dst_meta['disabled']=[x for x in old_dst if x.casefold()!=name.casefold()]+([name] if disabled else [])
+                if move:src_meta['disabled']=[x for x in old_src if x.casefold()!=name.casefold()]
+                self.save()
+            except Exception:
+                src_meta['disabled']=old_src;dst_meta['disabled']=old_dst
+                if move:target.rename(q)
+                else:
+                    if target.is_dir():shutil.rmtree(target)
+                    else:target.unlink()
+                raise
+        finally:
+            if stage.is_dir():shutil.rmtree(stage)
+            elif stage.exists():stage.unlink()
+        return target
+    def archive_mod(self,n,name):
+        if (self.root/'transaction.json').exists():raise ValueError('Recover the interrupted deployment first.')
+        q=self.mod_path(n,name);meta=self.cfg['profiles'][n];old=list(meta.get('disabled',[]))
+        dest=self.root/'archive'/('mod-'+stamp());dest.mkdir()
+        try:
+            writejson(dest/'origin.json',{'profile':n,'package':name,'reason':'Deleted mod package','disabled':name in old})
+            q.rename(dest/'package')
+            try:
+                meta['disabled']=[x for x in old if x.casefold()!=name.casefold()];self.save()
+            except Exception:
+                meta['disabled']=old;(dest/'package').rename(q);raise
+        except Exception:
+            if not (dest/'package').exists():shutil.rmtree(dest)
+            raise
+        return dest
     def commit_mod(self,n,stage,dest,replace=False):
         # Archive the previous package before swapping; restore on ordinary failure.
         old=None
