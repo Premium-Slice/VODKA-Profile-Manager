@@ -1,0 +1,59 @@
+name: Publish verified RC8 update-test prerelease
+on:
+  push:
+    branches: [publish-rc8-update-test]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'Premium-Slice/VODKA-Profile-Manager' && github.ref == 'refs/heads/publish-rc8-update-test'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Premium-Slice/VODKA-Profile-Manager
+      RUN_ID: '53036737547'
+      ARTIFACT_ID: '18358079000'
+      TESTED_SHA: '75ae36b628f4b99d05d087964afadc4b3f840c8b'
+      TAG: v1.0.0-rc.8
+    steps:
+      - name: Confirm successful tested build and exact artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e '.status == "completed" and .conclusion == "success" and .head_sha == env.TESTED_SHA'
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" | jq -e '[.artifacts[] | select((.id|tostring) == env.ARTIFACT_ID and .name == "windows-release" and .expired == false and .workflow_run.head_sha == env.TESTED_SHA)] | length == 1'
+      - name: Fetch previously built Windows executable and verify its checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" --repo "$GH_REPO" --name windows-release --dir release
+          python3 - <<'PY'
+          import hashlib, pathlib, re
+          p = pathlib.Path("release")
+          assert {x.name for x in p.iterdir()} == {"VODKA-Profile-Manager.exe", "SHA256SUMS.txt"}
+          exe = p / "VODKA-Profile-Manager.exe"
+          b = exe.read_bytes()
+          assert b.startswith(b"MZ")
+          expected = re.fullmatch(r"([0-9a-fA-F]{64})[ \t]+\*?VODKA-Profile-Manager\.exe", (p/"SHA256SUMS.txt").read_text().strip())
+          assert expected and hashlib.sha256(b).hexdigest() == expected[1].lower(), "Artifact checksum mismatch"
+          print("Verified", exe.name, hashlib.sha256(b).hexdigest())
+          PY
+      - name: Publish test prerelease without changing main or stable release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'EOF'
+          # RC8 — FasterMP multiplayer & startup polish
+
+          - Show the full Profile Manager window at its saved size on startup; remove retired VIMP detection and unnecessary startup scans.
+          - Replace VIMP with FasterMP. Verify the official native client ZIP and both DLLs; no external installer is executed.
+          - Multiplayer deploys only FasterMP and starts normal VODKA. Press F8 once in the game world. Previous packages remain recoverable.
+          - Retains RC7 automatic manager updates, optional Kerosene reminder, and mod context menu, plus RC6 path review and RC5 low-overhead monitoring.
+
+          **Update-test prerelease:** Windows build and desktop regression tests passed. The EXE is unsigned. Back up manager data and live game saves before testing; real Windows self-update and in-game FasterMP acceptance remain pending. RC7 users can test Settings → About → Check for updates.
+          EOF
+          gh release create "$TAG" release/VODKA-Profile-Manager.exe release/SHA256SUMS.txt --repo "$GH_REPO" --target "$TESTED_SHA" --prerelease --latest=false --title "VODKA Profile Manager RC8 — FasterMP and startup polish" --notes-file release-notes.md
