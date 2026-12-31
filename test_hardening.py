@@ -167,7 +167,8 @@ class UpdateCompatibilityUI(unittest.TestCase):
         d=self.top()[0]
         entries=[c for c in self.widgets(d) if isinstance(c,tk.Entry)]
         browse=[c for c in self.widgets(d) if isinstance(c,tk.Button) and c.cget('text')=='Browse']
-        self.assertGreaterEqual(len(entries),4);self.assertEqual(len(browse),4)
+        self.assertEqual(len(entries),3);self.assertEqual(len(browse),3)
+        self.assertFalse(any(isinstance(c,tk.Label) and 'VIMP launcher' in c.cget('text') for c in self.widgets(d)))
         self.assertTrue(all(c.cget('state')=='normal' for c in entries+browse))
         self.assertEqual(entries[0].get(),self.s.cfg['paths']['launcher'])
         with patch.object(self.appmod.filedialog,'askopenfilename',return_value=str(self.runtime/'vodka-launcher.exe')) as picker:
