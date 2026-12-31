@@ -1,3 +1,10 @@
+# 1.0.0-rc.9 — Secure updates & notification
+
+- Use native Windows certificate validation for official HTTPS release and mod downloads, retaining host restrictions and SHA-256 checks. Never bypass expired or otherwise invalid certificates.
+- Show a circular-arrow update icon with a green notification dot only when a newer eligible release is found. Startup checks run in the background, with no automatic prompt or download.
+- Clicking the indicator opens the existing confirmation flow. Manual certificate failures provide clock/Windows Update guidance and an official browser download option.
+- Add certificate-safety, icon, notification, live release API and packaged Windows HTTPS regression checks.
+
 # 1.0.0-rc.8 — FasterMP & startup polish
 
 - Keep the root window hidden until its saved geometry and full widget layout are ready; eliminate the initial tiny window and retired VIMP launcher discovery. Skip unnecessary alternate-save scans when Vanilla already has known saves.

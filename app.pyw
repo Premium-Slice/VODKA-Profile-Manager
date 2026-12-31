@@ -1,5 +1,5 @@
 import ctypes, os, subprocess, sys, time, tkinter as tk, traceback, webbrowser, threading, queue
-import fastermp, kerosene, mod_updates, native_drop, reliability, native_picker, starter, hardening, win_runtime, manager_update
+import fastermp, kerosene, mod_updates, native_drop, reliability, native_picker, starter, hardening, win_runtime, manager_update, secure_http, update_badge
 from tkinter import ttk, filedialog, messagebox, simpledialog, font as tkfont
 from pathlib import Path
 from datetime import datetime
@@ -27,7 +27,7 @@ def openfolder(p):
 class App:
     def __init__(self,win,store):
         win.withdraw() # Never show Tk’s default-size root before layout is complete.
-        self.w=win; self.s=store; self.selected=None; self.saveid=None; self.more=False; self.modopen=False; self.confirm=None; self.drag=None; self.targets=[]; self.sig=None; self.timer=None; self.editing=0; self.change_handle=None; self.images={}; self.cards={}; self.layout_key=None; self.save_widgets={}; self.setup_busy=False; self.ready=False; self.six_busy=False; self.drag_state=None; self.drag_ghost=None; self.drag_job=None; self.gap_widget=None; self.gap_goal=0; self.gap_value=0; self.warned=set(); self.six_detected=False; self.story_notice=None; self.recovery_items=[]; self.game_state='checking' if os.name=='nt' else 'closed';self.process_queue=queue.Queue();self.process_busy=False;self.process_job=None;self.launch_grace=0;self.process_epoch=0;self.exit_candidate=False;self.session_seen=False;self.file_busy=False;self.sync_pending=False;self.sync_job=None;self.native_icons=[];self.mod_clipboard=None;self.update_check_busy=False
+        self.w=win; self.s=store; self.selected=None; self.saveid=None; self.more=False; self.modopen=False; self.confirm=None; self.drag=None; self.targets=[]; self.sig=None; self.timer=None; self.editing=0; self.change_handle=None; self.images={}; self.cards={}; self.layout_key=None; self.save_widgets={}; self.setup_busy=False; self.ready=False; self.six_busy=False; self.drag_state=None; self.drag_ghost=None; self.drag_job=None; self.gap_widget=None; self.gap_goal=0; self.gap_value=0; self.warned=set(); self.six_detected=False; self.story_notice=None; self.recovery_items=[]; self.game_state='checking' if os.name=='nt' else 'closed';self.process_queue=queue.Queue();self.process_busy=False;self.process_job=None;self.launch_grace=0;self.process_epoch=0;self.exit_candidate=False;self.session_seen=False;self.file_busy=False;self.sync_pending=False;self.sync_job=None;self.native_icons=[];self.mod_clipboard=None;self.update_check_busy=False;self.update_release=None;self.update_icon=None
         win.title('VODKA Profile Manager'); self.app_icon=tk.PhotoImage(master=win,file=str(Path(__file__).parent/'icons'/'app-icon.png'));win.iconphoto(True,self.app_icon);
         if os.name=='nt':
             try:win.iconbitmap(str(Path(__file__).parent/'icons'/'app.ico'));win.iconbitmap(default=str(Path(__file__).parent/'icons'/'app.ico'))
@@ -42,7 +42,7 @@ class App:
         win.geometry(geometry); win.option_add('*Font',('Segoe UI',12)); win.option_add('*Menu.font',('Segoe UI',12))
         win.protocol('WM_DELETE_WINDOW',self.close); win.bind('<Escape>',lambda e:self.cancel())
         style=ttk.Style(); style.theme_use('clam'); style.configure('TCombobox',padding=8,font=('Segoe UI',12)); win.option_add('*TCombobox*Listbox.font',('Segoe UI',12)); style.configure('VPM.Vertical.TScrollbar',background=EDGE,troughcolor=BG,bordercolor=BG,arrowcolor=MUT)
-        head=tk.Frame(win,bg=BG); head.pack(fill='x',padx=20,pady=(20,14)); self.label(head,'PROFILES',size=11,bold=True).pack(side='left'); self.btn(head,'⚙',self.settings_home,tip='Settings').pack(side='right');self.btn(head,'',self.recovery_manager,tip='Backups & recovery',ico='copy',icon_only=True).pack(side='right',padx=4); self.btn(head,'↻',self.refresh,tip='Refresh folders').pack(side='right',padx=4)
+        head=tk.Frame(win,bg=BG); head.pack(fill='x',padx=20,pady=(20,14)); self.label(head,'PROFILES',size=11,bold=True).pack(side='left'); self.btn(head,'⚙',self.settings_home,tip='Settings').pack(side='right');self.update_button=self.btn(head,'',self.open_pending_update,tip='Manager update available');self.header_backup=self.btn(head,'',self.recovery_manager,tip='Backups & recovery',ico='copy',icon_only=True);self.header_backup.pack(side='right',padx=4); self.btn(head,'↻',self.refresh,tip='Refresh folders').pack(side='right',padx=4)
         self.story=tk.Frame(win,bg=BG); self.story.pack(fill='x',padx=17)
         self.footer=tk.Frame(win,bg=BG); self.footer.pack(side='bottom',fill='x',padx=17,pady=17)
         active_row=tk.Frame(self.footer,bg=BG);active_row.pack(fill='x',pady=(0,4));self.active_status=self.label(active_row,'',size=9,bold=True,wrap=330);self.active_status.pack(side='left',fill='x',expand=True);self.deploy_button=self.btn(active_row,'Deploy',self.deploy,tip='Apply selected profile without starting the game');self.status=self.label(self.footer,'',size=9,mut=True,wrap=410); self.status.pack(fill='x',pady=(0,5)); self.start=self.btn(self.footer,'Start VODKA',self.launch,primary=True); self.start.pack(fill='x',ipady=9); self.recover_button=self.btn(self.footer,'Recover transaction',self.recover_transaction); self.summary=self.label(self.footer,'',mut=True,size=9); self.summary.pack(pady=(8,0))
@@ -111,7 +111,7 @@ class App:
                 def show():
                     b._after=None
                     if not b.winfo_exists():return
-                    t=tk.Toplevel(b); t.wm_overrideredirect(True); t.wm_geometry(f'+{b.winfo_rootx()}+{b.winfo_rooty()+b.winfo_height()+3}'); self.label(tipframe:=tk.Frame(t,bg=EDGE),tip,size=9).pack(padx=7,pady=4); tipframe.pack(); b._tip=t
+                    t=tk.Toplevel(b); t.wm_overrideredirect(True); t.wm_geometry(f'+{b.winfo_rootx()}+{b.winfo_rooty()+b.winfo_height()+3}'); self.label(tipframe:=tk.Frame(t,bg=EDGE),b.tooltip,size=9).pack(padx=7,pady=4); tipframe.pack(); b._tip=t
                 b._after=self.w.after(650,show)
             def leave(e):
                 if getattr(b,'_after',None):
@@ -1200,6 +1200,33 @@ class App:
         if self.game_state!='closed' or self.file_busy or self.sync_pending or self.six_busy or self.w.grab_current() is not None:
             self.w.after(win_runtime.GAME_POLL_MS,self.auto_update_check);return
         self.check_manager_update(automatic=True)
+    def set_update_notice(self,release):
+        self.update_release=release
+        if release is None:
+            self.update_button.pack_forget();return
+        if self.update_icon is None:
+            import base64
+            reference=self.iconimg('refresh')
+            size=max(reference.width(),reference.height()) if reference else round(self.w.winfo_fpixels('1i')/4)
+            self.update_icon=tk.PhotoImage(master=self.w,data=base64.b64encode(update_badge.png(size+4)).decode('ascii'),format='png')
+        self.update_button.tooltip=f'{release.tag} available · Manager update'
+        self.update_button.config(image=self.update_icon,text='',width=self.update_icon.width()+14,height=self.update_icon.height()+10,padx=0,pady=0)
+        if not self.update_button.winfo_manager():self.update_button.pack(side='right',padx=4,before=self.header_backup)
+    def open_pending_update(self):
+        if self.update_release is not None:self.offer_manager_update(self.update_release,self.w)
+    def offer_manager_update(self,release,owner):
+        try:self.update_ready()
+        except Exception as ex:messagebox.showinfo('Manager updates',str(ex),parent=owner);return
+        if not (os.name=='nt' and getattr(sys,'frozen',False)):
+            if messagebox.askyesno('Manager update available',f'{release.tag} is available. Open the official release page? Automatic installation requires the Windows EXE.',parent=owner):webbrowser.open(release.page)
+            return
+        if not messagebox.askyesno('Manager update available',f'{release.tag} is available. Download the verified executable and restart Profile Manager? Your profiles and backups will stay in place.',parent=owner):return
+        try:self.update_ready()
+        except Exception as ex:messagebox.showerror('Manager update',str(ex),parent=owner);return
+        def prepare():
+            assert_closed()
+            return manager_update.prepare(Path(sys.executable),release,hardening.VERSION)
+        self.run_job('Downloading and verifying manager update',prepare,lambda folder:self.w.after_idle(lambda:self.install_manager_update(folder)),owner)
     def check_manager_update(self,parent=None,automatic=False):
         if self.update_check_busy:
             if not automatic:messagebox.showinfo('Manager updates','An update check is already running.',parent=parent or self.w)
@@ -1215,28 +1242,21 @@ class App:
         def poll():
             try:ok,result=events.get_nowait()
             except queue.Empty:self.w.after(250,poll);return
-            def finish():
-                if self.game_state!='closed' or self.file_busy or self.six_busy or self.sync_pending or (automatic and self.w.grab_current() is not None):
-                    self.w.after(win_runtime.GAME_POLL_MS,finish);return
-                self.update_check_busy=False
-                owner=parent if parent is not None and parent.winfo_exists() else self.w
-                if not ok:
-                    if not automatic:messagebox.showerror('Manager updates',str(result),parent=owner)
-                    return
-                if result is None:
-                    if not automatic:messagebox.showinfo('Manager updates','You are running the latest available version.',parent=owner)
-                    return
-                if not (os.name=='nt' and getattr(sys,'frozen',False)):
-                    if messagebox.askyesno('Manager update available',f'{result.tag} is available. Open the official release page? Automatic installation requires the Windows EXE.',parent=owner):webbrowser.open(result.page)
-                    return
-                if not messagebox.askyesno('Manager update available',f'{result.tag} is available. Download the verified executable and restart Profile Manager? Your profiles and backups will stay in place.',parent=owner):return
-                try:self.update_ready()
-                except Exception as ex:messagebox.showerror('Manager update',str(ex),parent=owner);return
-                def prepare():
-                    assert_closed()
-                    return manager_update.prepare(Path(sys.executable),result,hardening.VERSION)
-                self.run_job('Downloading and verifying manager update',prepare,lambda folder:self.w.after_idle(lambda:self.install_manager_update(folder)),owner)
-            finish()
+            self.update_check_busy=False
+            owner=parent if parent is not None and parent.winfo_exists() else self.w
+            if not ok:
+                # Startup checks are non-intrusive; keep any prior valid notice.
+                hardening.log(self.s,'Manager update check failed: '+type(result).__name__)
+                if not automatic:
+                    if isinstance(result,secure_http.CertificateValidationError):
+                        if messagebox.askyesno('Secure update unavailable',str(result)+'\n\nOpen the official GitHub releases page?',parent=owner):webbrowser.open(manager_update.RELEASES)
+                    else:messagebox.showerror('Manager updates',str(result),parent=owner)
+                return
+            self.set_update_notice(result)
+            # Automatic checks only set the icon; never interrupt the user's launch.
+            if automatic:return
+            if result is None:messagebox.showinfo('Manager updates','You are running the latest available version.',parent=owner);return
+            self.offer_manager_update(result,owner)
         threading.Thread(target=worker,daemon=True).start();self.w.after(250,poll)
     def install_manager_update(self,folder):
         try:
@@ -1591,6 +1611,10 @@ class App:
         self.run_job('Preparing profile' if start_game else 'Deploying profile',go,done)
 
 if __name__=='__main__':
+    if sys.argv[1:]==['--verify-update-connection']:
+        try:manager_update.check(hardening.VERSION)
+        except Exception:sys.exit(1)
+        sys.exit(0)
     if sys.argv[1:]==[manager_update.FLAG]:
         try:manager_update.apply_helper(ROOT,hardening.VERSION,assert_closed)
         except Exception as ex:

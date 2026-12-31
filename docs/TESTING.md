@@ -20,3 +20,5 @@ Use copies of your game data and a disposable profile. Automated tests are synth
 
 Windows file picker, process detection, actual game sync, FasterMP isolation, real mod versions, and standalone packaging must be tested on Windows; passing Linux tests does not establish those results.
 
+
+- [ ] RC9: confirm startup does not show a modal update prompt; the icon appears only for a newer eligible published release. Dismiss confirmation, then click the icon again. Disable automatic checks and use Settings → About manually. Validate with the next RC: verified download, previous EXE retained, restart, unchanged profiles/saves. If certificate validation fails, verify clock and system updates; do not bypass TLS.

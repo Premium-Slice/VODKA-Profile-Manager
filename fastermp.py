@@ -6,6 +6,7 @@ it is not an independent publisher signature.
 """
 import hashlib, os, re, shutil, stat, tempfile, urllib.request, urllib.parse, zipfile
 from pathlib import Path
+from secure_http import open_verified
 from core import MULTI, safe_tree, link, readjson, writejson, stamp
 
 SITE='https://fastermp.app'
@@ -32,7 +33,7 @@ class OfficialRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
 def request(name):
-    return urllib.request.build_opener(OfficialRedirect()).open(urllib.request.Request(official_url(BASE+name),headers={'User-Agent':'VODKA-Profile-Manager/1.0','Accept':'application/octet-stream'}),timeout=25)
+    return open_verified(urllib.request.Request(official_url(BASE+name),headers={'User-Agent':'VODKA-Profile-Manager/1.0','Accept':'application/octet-stream'}),OfficialRedirect())
 
 def checksums(raw):
     if len(raw)>65536:raise ValueError('FasterMP checksum list too large.')

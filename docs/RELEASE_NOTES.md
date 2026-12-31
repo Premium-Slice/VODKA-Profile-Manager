@@ -1,8 +1,8 @@
-# RC8 — FasterMP multiplayer & startup polish
+# RC9 — Secure updates & notification
 
-- Show the full Profile Manager window at its saved size on startup; remove retired VIMP discovery and unnecessary startup save scans.
-- Replace VIMP with FasterMP, installed from the official manual Windows ZIP. Verify ZIP and both DLLs against published SHA-256 hashes. No external installer is executed.
-- The protected Multiplayer profile deploys FasterMP only there, then starts normal VODKA. Press F8 in-game. Previous packages stay recoverable; existing VIMP files are not deleted.
-- Retains RC7 automatic manager update, optional Kerosene reminder, and mod context menu. RC6 path review and low-overhead game monitoring are unchanged.
+- Use Windows native certificate validation for official updater and mod requests, without weakening HTTPS or SHA-256 verification.
+- Check for updates after the main window opens. A teal circular-arrow icon with a green dot appears only if a newer eligible release is available. Click it to approve downloading and restarting; no startup popup.
+- Manual certificate errors now explain how to check date/time and Windows updates, and offer the official releases page.
+- Retains RC8 FasterMP support and full-size startup, RC7 mod library, and earlier backup and low-overhead monitoring safeguards.
 
-**Test prerelease:** unsigned Windows executable. Back up manager data and live game saves. Actual FasterMP gameplay, joining a server, and the RC7 → RC8 automatic update still need Windows acceptance testing.
+**Test prerelease:** unsigned Windows executable. If RC7/RC8 cannot update because of a certificate error, download RC9 from this official release and replace the executable while the manager and game are closed. Back up manager data and live saves. RC9 should show no notification while it is the newest release. The next published RC will test automatic replacement and restart on the user's Windows system. Actual FasterMP gameplay and user-machine certificate validation remain acceptance tests.

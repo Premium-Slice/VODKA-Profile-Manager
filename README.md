@@ -8,7 +8,7 @@
 </p>
 <p align="center"><a href="https://github.com/Premium-Slice/VODKA-Profile-Manager/releases"><strong>Download from GitHub Releases</strong></a></p>
 
-**Version 1.0.0-rc.8 — FasterMP multiplayer & startup polish (source).** Unofficial community application. RC8 replaces VIMP with a managed FasterMP native client and shows the full main window on first paint. RC7's verified manager updater and mod library, RC6's installation review and RC5's low-overhead game monitoring are retained. No game or third-party executable files are bundled.
+**Version 1.0.0-rc.9 — Secure updates & notification (source).** Unofficial community application. RC9 uses native Windows certificate validation for official downloads and a discreet update indicator. RC8 replaces VIMP with a managed FasterMP native client and shows the full main window on first paint. RC7's verified manager updater and mod library, RC6's installation review and RC5's low-overhead game monitoring are retained. No game or third-party executable files are bundled.
 
 ## Run
 
@@ -20,7 +20,7 @@
 
 ## Manager updates
 
-The standalone Windows EXE checks official published GitHub releases once at startup, when the game is closed. Settings → About provides a manual check and an automatic-check preference. Installation requires confirmation, verifies the release asset size and SHA-256, and replaces the executable after the manager exits; profiles, backups and live game files are left alone. The previous executable is retained in a sibling `.vpm-update-…` folder as `previous.exe` for manual recovery. Release candidates receive newer RC or stable releases; stable installations receive stable releases only. Source installations can check for updates but must update manually. Draft releases are not offered. The program is unsigned; the checksum verifies the GitHub-published asset, not independent publisher signing.
+The standalone Windows EXE checks official published GitHub releases once at startup, when the game is closed. If a newer published release is available, a teal circular-arrow icon with a green notification dot appears in the top-right toolbar. Click it to review and approve the update; no startup pop-up or automatic download. Settings → About provides a manual check and an automatic-check preference (enabled by default). Windows builds use native certificate-chain validation. If verification fails, check the Windows clock, time zone, and system updates; use the official GitHub Releases page manually only if the browser verifies HTTPS. Certificate checks are never bypassed. Installation requires confirmation, verifies the release asset size and SHA-256, and replaces the executable after the manager exits; profiles, backups and live game files are left alone. The previous executable is retained in a sibling `.vpm-update-…` folder as `previous.exe` for manual recovery. Release candidates receive newer RC or stable releases; stable installations receive stable releases only. Source installations can check for updates but must update manually. Draft releases are not offered. The program is unsigned; the checksum verifies the GitHub-published asset, not independent publisher signing.
 
 ## FasterMP setup
 
