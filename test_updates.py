@@ -1,6 +1,6 @@
 import unittest, json, io, tkinter as tk
 from unittest.mock import patch
-import test_v04, mod_updates, sixm
+import test_v04, mod_updates, sixm, test_rc8
 class UpdateTests(unittest.TestCase):
     def test_version_comparison(self):
         self.assertEqual(mod_updates.comparison('0.8.1','v0.10.0'),'Update available.')
@@ -28,6 +28,7 @@ class UpdateUI(unittest.TestCase):
         self.assertTrue(b.cget('image'))
         with patch.object(mod_updates,'latest_kerosene',return_value=('v0.11.1-alpha','https://github.com/ACDevkit/Kerosene/releases/tag/v0.11.1-alpha')):
             b.invoke();self.w.after(300,self.w.quit);self.w.mainloop();d=self.top()[0];self.assertEqual(d.title(),'Kerosene · Updates');self.assertTrue(any(isinstance(c,tk.Label) and 'Latest release: v0.11.1-alpha'==c.cget('text') for c in self.widgets(d)))
-    def test_sixm_button(self):
-        q=self.p/'VIMP.exe';q.touch();self.s.cfg['sixm']=str(q);self.app.selected='Multiplayer';self.app.render();self.w.update()
-        self.assertTrue(any(isinstance(c,tk.Button) and 'VIMP installed' in c.cget('text') for c in self.widgets(self.app.cards['Multiplayer'][1])))
+    def test_fastermp_button(self):
+        test_rc8.install_fixture(self.s,self.p);self.app.selected='Multiplayer';self.app.render();self.w.update()
+        self.assertTrue(any(isinstance(c,tk.Button) and 'FasterMP installed' in c.cget('text') for c in self.widgets(self.app.cards['Multiplayer'][1])))
+

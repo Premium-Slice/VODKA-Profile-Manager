@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from core import safe_tree, stamp, copytree, unpack, keyname, readjson, writejson, PINNED
 
-VERSION='1.0.0-rc.7'
+VERSION='1.0.0-rc.8'
 
 def size(path):
     path=Path(path);safe_tree(path)
@@ -40,7 +40,7 @@ def inventory(p):
     return [[q.relative_to(p).as_posix(),q.stat().st_size,q.stat().st_mtime_ns] for q in sorted(p.rglob('*')) if q.is_file()]
 
 def desired(store,n,snapshot):
-    return {'profile':n,'snapshot':snapshot,'mods':[[q.name,inventory(q)] for q in store.mods(n) if q.name not in store.cfg['profiles'][n].get('disabled',[])]}
+    return {'profile':n,'snapshot':snapshot,'mods':[[q.name,inventory(q)] for q in store.mods(n) if n==PINNED[1] or q.name not in store.cfg['profiles'][n].get('disabled',[])]}
 
 def runtime_state(store):
     _,_,runtime=store.paths()
@@ -51,11 +51,11 @@ def path_state(store):
     return {'title':str(title),'launcher':str(exe),'runtime':str(runtime),'executables':[[p.name,p.stat().st_size,p.stat().st_mtime_ns] for p in (exe,runtime/'vodka.exe')]}
 
 def native_multiplayer(runtime):
-    """VIMP's launcher installs an ASI in the ordinary VODKA mods folder."""
+    """Detect FasterMP and retired VIMP native files outside Multiplayer."""
     mods=Path(runtime)/'mods'
     if not mods.is_dir():return False
     names={q.name.casefold() for q in mods.iterdir()}
-    return bool(names & {'vimp.asi','sixm.asi','vodkamp.asi'} or
+    return bool(names & {'vimp.asi','sixm.asi','vodkamp.asi','sixm.dll','sixm_host.dll','sixm.dll.new','sixm_host.dll.new','.sixm-launcher-state.json','.sixm-launcher.lock'} or
                 (mods/'VIMP'/'mods-state.json').is_file() or
                 (mods/'SixM'/'mods-state.json').is_file() or '.vimp-disabled' in names)
 
@@ -69,7 +69,7 @@ def review_reason(store):
         if a.get('path_state') and a['path_state']!=current:
             reasons.append('VODKA installation or executable changed since deployment.')
         if a['profile']!=PINNED[1] and native_multiplayer(current['runtime']):
-            reasons.append('VIMP multiplayer files are active outside the selected profile.')
+            reasons.append('FasterMP or legacy VIMP multiplayer files are active outside the selected profile.')
         return ' '.join(reasons)
     except (OSError,ValueError,KeyError,TypeError):
         return 'The deployed VODKA installation is no longer available.'
@@ -99,7 +99,7 @@ def log(store,action):
 def diagnostics(store):
     # Build an allowlisted report, rather than attempting to redact arbitrary logs.
     a=store.cfg.get('active') or {}
-    return '\n'.join([f'VODKA Profile Manager {VERSION}',f'OS: {os.name}',f'Profiles: {len(list(store.profiles.iterdir()))}',f'Initialized: {bool(store.cfg.get("initialized"))}',f'Managed deployment present: {bool(a)}',f'Interrupted transaction: {(store.root/"transaction.json").exists()}',f'VIMP configured: {bool(store.cfg.get("sixm"))}',f'Manager storage: {size(store.root)/1048576:.1f} MiB'])
+    return '\n'.join([f'VODKA Profile Manager {VERSION}',f'OS: {os.name}',f'Profiles: {len(list(store.profiles.iterdir()))}',f'Initialized: {bool(store.cfg.get("initialized"))}',f'Managed deployment present: {bool(a)}',f'Interrupted transaction: {(store.root/"transaction.json").exists()}',f'FasterMP configured: {bool(store.mods(PINNED[1]))}',f'Manager storage: {size(store.root)/1048576:.1f} MiB'])
 
 def export_profile(store,n,out,include_mods=False):
     import zipfile

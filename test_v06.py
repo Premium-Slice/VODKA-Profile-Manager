@@ -3,7 +3,7 @@ import unittest, tkinter as tk, zipfile, threading
 from types import SimpleNamespace
 from unittest.mock import patch
 from core import STORY, slots, save_fingerprint
-import test_core, test_v04, mod_updates, sixm, kerosene
+import test_core, test_v04, mod_updates, fastermp, kerosene, test_rc8
 
 class SaveTests(unittest.TestCase):
     setUp=test_core.TestStore.setUp;tearDown=test_core.TestStore.tearDown
@@ -70,14 +70,14 @@ class UI(unittest.TestCase):
         with patch.object(kerosene,'download',return_value=(z,'fixture-digest')) as dl,patch.object(self.appmod.messagebox,'askyesno',return_value=True):
             b.invoke();self.assertEqual(b.cget('state'),'disabled');self.assertEqual(b.cget('bg'),self.appmod.EDGE);b.invoke();self.wait();self.assertEqual(dl.call_count,1)
         self.assertFalse(self.top());self.assertFalse(self.app.six_busy);self.assertEqual(self.s.cfg['mod_versions']['Sandbox']['version'],'0.11.1-alpha')
-    def test_sixm_disabled_and_closes_on_success(self):
-        launcher=self.p/'VIMP.exe';launcher.touch();installer=self.p/'VIMP-Setup.exe';installer.touch()
-        self.app.install_sixm();d=self.top()[0];b=self.button(d,'Download & install VIMP')
-        with patch.object(self.appmod,'os',SimpleNamespace(name='nt')),patch.object(self.appmod,'assert_closed'),patch.object(self.appmod.messagebox,'askyesno',return_value=True) as confirm,patch.object(sixm,'download',return_value=(installer,'fixture-digest')) as dl,patch.object(sixm,'locate',return_value=[launcher]),patch.object(self.appmod.subprocess,'Popen',return_value=SimpleNamespace(wait=lambda:0)) as proc:
-            b.invoke();self.assertEqual(b.cget('state'),'disabled');self.assertEqual(b.cget('bg'),self.appmod.EDGE);b.invoke();self.wait(850);self.assertEqual(dl.call_count,1);self.assertEqual(proc.call_count,1);self.assertEqual(confirm.call_count,2)
-        self.assertFalse(self.top());self.assertFalse(self.app.six_busy);self.assertEqual(self.s.cfg['sixm'],str(launcher))
-    def test_cancel_installer_prompt_reenables(self):
-        installer=self.p/'VIMP-Setup.exe';installer.touch();self.app.install_sixm();d=self.top()[0];b=self.button(d,'Download & install VIMP')
-        with patch.object(self.appmod,'os',SimpleNamespace(name='nt')),patch.object(self.appmod,'assert_closed'),patch.object(self.appmod.messagebox,'askyesno',side_effect=[True,False]),patch.object(sixm,'download',return_value=(installer,'fixture-digest')),patch.object(self.appmod.subprocess,'Popen') as proc:
-            b.invoke();self.wait();proc.assert_not_called()
-        self.assertEqual(b.cget('state'),'normal');self.assertFalse(self.app.six_busy);self.assertTrue(d.winfo_exists())
+    def test_fastermp_install_is_serialized_and_closes(self):
+        archive,hashes=test_rc8.fixture(self.p)
+        self.app.install_fastermp();d=self.top()[0];b=self.button(d,'Download / update FasterMP')
+        with patch.object(fastermp,'latest',return_value=hashes),patch.object(fastermp,'download',side_effect=lambda dest,expected:dest.write_bytes(archive.read_bytes())),patch.object(self.appmod.messagebox,'askyesno',return_value=True),patch.object(self.appmod.subprocess,'Popen') as proc:
+            b.invoke();self.assertTrue(self.app.file_busy);self.wait(850);proc.assert_not_called()
+        self.assertFalse(self.top());self.assertFalse(self.app.file_busy);self.assertTrue(fastermp.installed(self.s))
+    def test_fastermp_cancel_never_downloads(self):
+        self.app.install_fastermp();d=self.top()[0];b=self.button(d,'Download / update FasterMP')
+        with patch.object(self.appmod.messagebox,'askyesno',return_value=False),patch.object(fastermp,'install') as install:
+            b.invoke();install.assert_not_called()
+        self.assertFalse(self.app.file_busy);self.assertTrue(d.winfo_exists())

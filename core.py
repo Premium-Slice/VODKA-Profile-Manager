@@ -7,7 +7,7 @@ TITLE='7952987A'
 STORY='Story Mode'
 MULTI='Multiplayer'
 PINNED=(STORY,MULTI)
-DEFAULTS={STORY:('book-open','Original campaign · Unmodified'), 'Sandbox':('flame','Independent saves · Kerosene (God Mode/Client Menu)'), 'Multiplayer':('users','VIMP (Multiplayer Mod)')}
+DEFAULTS={STORY:('book-open','Original campaign · Unmodified'), 'Sandbox':('flame','Independent saves · Kerosene (God Mode/Client Menu)'), 'Multiplayer':('users','FasterMP (Multiplayer Mod)')}
 
 def stamp(): return datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]
 def keyname(s):
@@ -421,7 +421,11 @@ class Store:
             raise
         return dest
     def mods(self,n):
-        if n in PINNED:return []
+        if n==MULTI:
+            from fastermp import package_path
+            p=package_path(self)
+            return [p] if p.exists() else []
+        if n==STORY:return []
         p=self.profile(n)/'mods'; safe_tree(p); return sorted([q for q in p.iterdir() if not q.name.startswith('.')],key=lambda q:q.name.casefold())
     def mod_path(self,n,name):
         if n in PINNED:raise ValueError('This profile does not manage ordinary mods.')
@@ -518,6 +522,9 @@ class Store:
             finally:
                 if stage.exists(): shutil.rmtree(stage)
     def build_mods(self,n,dst):
+        if n==MULTI:
+            from fastermp import package_path,validate_package
+            validate_package(package_path(self),verify=True)
         dst.mkdir(); (dst/'mods').mkdir(); disabled=self.cfg['profiles'][n].get('disabled',[])
         def merge(src,target):
             safe_tree(src)
@@ -528,7 +535,7 @@ class Store:
                 else: raise ValueError(f'Mod conflict: {target.name}')
             else: copytree(src,target)
         for q in self.mods(n):
-            if q.name in disabled:continue
+            if n!=MULTI and q.name in disabled:continue
             if q.is_dir() and (q/'mods').is_dir():
                 for x in (q/'mods').iterdir(): merge(x,dst/'mods'/x.name)
                 if (q/'root').exists():
@@ -616,7 +623,7 @@ class Store:
         from hardening import review_reason
         reason=review_reason(self)
         if reason:raise ValueError(reason+' Open Settings → Paths → Verify changed installation to back up and review before synchronizing.')
-        # VIMP local writes are not attributed to story saves. Preserve via normal capture on switch.
+        # Multiplayer local writes are not attributed to story saves. Preserve via normal capture on switch.
         if a['profile']==MULTI:return (False,0,0)
         if not (self.profiles/a['profile']).is_dir():raise ValueError('The active profile folder is missing. Restore it before syncing or deploying; live progress has not been overwritten.')
         from discovery import verify_launcher_mods
@@ -677,6 +684,9 @@ class Store:
         reason=review_reason(self)
         if reason:raise ValueError(reason+' Verify changed installation in Settings → Paths before deploying.')
         self.profile(n);sn=e['snapshot'] if e else None
+        if n==MULTI:
+            from fastermp import validate_package,package_path
+            validate_package(package_path(self),verify=True)
         preflight(self,n,sn)
         title,_,runtime=self.paths(); self.initialize(); self.sync(check_closed); b=self.capture(routine=True); log(self,'Preparing managed deployment')
         stage=self.root/'stage';
@@ -688,7 +698,7 @@ class Store:
         self.build_mods(n,stage/'runtime')
         from hardening import native_multiplayer
         if n!=MULTI and native_multiplayer(stage/'runtime'):
-            raise ValueError('VIMP is included in this profile’s mods. Disable or remove that package; use the Multiplayer profile for VIMP.')
+            raise ValueError('VIMP is included or FasterMP files are present in this profile’s mods. Disable or remove that package; use the Multiplayer profile for FasterMP.')
         # Stage on each destination volume. Never overwrite in place; journal old/new paths before rename.
         moves=[]
         for base,src,keys in [(title,stage/'data',('saves','storage')),(runtime,stage/'runtime',('mods','xinput1_4.dll'))]:

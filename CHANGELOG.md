@@ -1,3 +1,10 @@
+# 1.0.0-rc.8 — FasterMP & startup polish
+
+- Keep the root window hidden until its saved geometry and full widget layout are ready; eliminate the initial tiny window and retired VIMP launcher discovery. Skip unnecessary alternate-save scans when Vanilla already has known saves.
+- Replace the VIMP launcher workflow with verified FasterMP client installation / update and normal VODKA launch. Open F8 in-game for multiplayer.
+- Verify official ZIP and DLL hashes; deploy only the two known native DLLs from the dedicated Multiplayer package, retain previous packages for recovery, and keep legacy VIMP files backed up and unused.
+- Detect FasterMP and legacy VIMP files outside Multiplayer. Keep protected save environments and prior updater/gameplay safeguards intact.
+
 # 1.0.0-rc.7 — Manager updater & mod library
 
 - Check official published releases on startup or from Settings → About; verify size and SHA-256, stage the update, restart after replacing the standalone Windows EXE, and retain the previous executable.

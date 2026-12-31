@@ -118,7 +118,11 @@ def restore(store,row,dest=None):
         return name,None
     if kind=='mod':
         meta=readjson(p/'origin.json',{});n=meta.get('profile');name=keyname(meta.get('package',''))
-        if n in (STORY,MULTI):raise ValueError('Cannot restore mods into a protected profile.')
+        if n==STORY:raise ValueError('Cannot restore mods into Vanilla.')
+        if n==MULTI:
+            from fastermp import PACKAGE,validate_package
+            if name!=PACKAGE:raise ValueError('Retired multiplayer packages cannot be restored into FasterMP.')
+            validate_package(p/'package',verify=True)
         dst=store.profile(n)/'mods'/name;stage=dst.parent/('.restore-'+stamp());copytree(p/'package',stage)
         profile=store.cfg['profiles'][n];old=list(profile.get('disabled',[]))
         try:
