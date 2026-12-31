@@ -118,9 +118,22 @@ def restore(store,row,dest=None):
         return name,None
     if kind=='mod':
         meta=readjson(p/'origin.json',{});n=meta.get('profile');name=keyname(meta.get('package',''))
-        if n in (STORY,MULTI):raise ValueError('Cannot restore mods into a protected profile.')
+        if n==STORY:raise ValueError('Cannot restore mods into Vanilla.')
+        if n==MULTI:
+            from fastermp import PACKAGE,validate_package
+            if name!=PACKAGE:raise ValueError('Retired multiplayer packages cannot be restored into FasterMP.')
+            validate_package(p/'package',verify=True)
         dst=store.profile(n)/'mods'/name;stage=dst.parent/('.restore-'+stamp());copytree(p/'package',stage)
-        try:store.commit_mod(n,stage,dst,replace=True)
+        profile=store.cfg['profiles'][n];old=list(profile.get('disabled',[]))
+        try:
+            if isinstance(meta.get('disabled'),bool):
+                profile['disabled']=[x for x in old if x.casefold()!=name.casefold()]+([name] if meta['disabled'] else [])
+                store.save()
+            store.commit_mod(n,stage,dst,replace=True)
+        except Exception:
+            if profile['disabled']!=old:
+                profile['disabled']=old;store.save()
+            raise
         finally:
             if stage.is_dir():shutil.rmtree(stage)
             elif stage.exists():stage.unlink()
@@ -219,3 +232,4 @@ def delete_recovery(store,row):
     if str(p)==store.cfg.get('setup_backup') or row.get('reason')=='Initial setup':raise ValueError('The initial safety backup is protected.')
     if not any(r['path']==p and r['kind']==row['kind'] for r in catalog(store)):raise ValueError('Recovery item is no longer available.')
     shutil.rmtree(p) if p.is_dir() else p.unlink()
+

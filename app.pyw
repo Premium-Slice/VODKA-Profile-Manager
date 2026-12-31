@@ -1,10 +1,10 @@
 import ctypes, os, subprocess, sys, time, tkinter as tk, traceback, webbrowser, threading, queue
-import sixm, kerosene, mod_updates, native_drop, reliability, native_picker, starter, hardening, win_runtime
+import fastermp, kerosene, mod_updates, native_drop, reliability, native_picker, starter, hardening, win_runtime, manager_update, secure_http, update_badge
 from tkinter import ttk, filedialog, messagebox, simpledialog, font as tkfont
 from pathlib import Path
 from datetime import datetime
 from core import Store, STORY, MULTI, PINNED, DEFAULTS, keyname, slots, save_fingerprint
-from discovery import installations, guess, data_candidates, configured_data
+from discovery import installations, guess, data_candidates, configured_data, verify_launcher_paths, verify_launcher_mods
 
 ROOT=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'VodkaProfileManager'
 ICONS={'book-open':'▤','flame':'♨','users':'♟','gamepad-2':'✥','flask-conical':'⚗','car':'▣','camera':'◉','shield':'⬟','zap':'ϟ','globe':'◎','star':'★','skull':'☠','rocket':'▲','wrench':'⚒','map':'◇'}
@@ -13,7 +13,7 @@ BG='#15181d'; CARD='#20252c'; EDGE='#343c48'; FG='#edf0f5'; MUT='#a5afbe'; ACC='
 def processes():
     return win_runtime.process_names()
 
-GAME_PROCESSES={'vodka.exe','vodka-launcher.exe','game_scarlett_master.exe','sixm.exe','sixm-launcher.exe','vimp.exe','vimp-launcher.exe','vimp launcher.exe','sixm launcher.exe'}
+GAME_PROCESSES={'vodka.exe','vodka-launcher.exe','game_scarlett_master.exe','sixm.exe','sixm-launcher.exe','vimp.exe','vimp-launcher.exe','vimp launcher.exe','sixm launcher.exe','fastermp.exe','fastermp-launcher.exe'}
 
 def display_name(n):return 'Vanilla' if n==STORY else 'Vanilla (custom profile)' if isinstance(n,str) and n.casefold()=='vanilla' else n
 
@@ -26,7 +26,8 @@ def openfolder(p):
 
 class App:
     def __init__(self,win,store):
-        self.w=win; self.s=store; self.selected=None; self.saveid=None; self.more=False; self.modopen=False; self.confirm=None; self.drag=None; self.targets=[]; self.sig=None; self.timer=None; self.editing=0; self.change_handle=None; self.images={}; self.cards={}; self.layout_key=None; self.save_widgets={}; self.setup_busy=False; self.ready=False; self.six_busy=False; self.drag_state=None; self.drag_ghost=None; self.drag_job=None; self.gap_widget=None; self.gap_goal=0; self.gap_value=0; self.warned=set(); self.six_detected=False; self.story_notice=None; self.recovery_items=[]; self.game_state='checking' if os.name=='nt' else 'closed';self.process_queue=queue.Queue();self.process_busy=False;self.process_job=None;self.launch_grace=0;self.process_epoch=0;self.exit_candidate=False;self.session_seen=False;self.file_busy=False;self.sync_pending=False;self.sync_job=None;self.native_icons=[]
+        win.withdraw() # Never show Tk’s default-size root before layout is complete.
+        self.w=win; self.s=store; self.selected=None; self.saveid=None; self.more=False; self.modopen=False; self.confirm=None; self.drag=None; self.targets=[]; self.sig=None; self.timer=None; self.editing=0; self.change_handle=None; self.images={}; self.cards={}; self.layout_key=None; self.save_widgets={}; self.setup_busy=False; self.ready=False; self.six_busy=False; self.drag_state=None; self.drag_ghost=None; self.drag_job=None; self.gap_widget=None; self.gap_goal=0; self.gap_value=0; self.warned=set(); self.six_detected=False; self.story_notice=None; self.recovery_items=[]; self.game_state='checking' if os.name=='nt' else 'closed';self.process_queue=queue.Queue();self.process_busy=False;self.process_job=None;self.launch_grace=0;self.process_epoch=0;self.exit_candidate=False;self.session_seen=False;self.file_busy=False;self.sync_pending=False;self.sync_job=None;self.native_icons=[];self.mod_clipboard=None;self.update_check_busy=False;self.update_release=None;self.update_icon=None
         win.title('VODKA Profile Manager'); self.app_icon=tk.PhotoImage(master=win,file=str(Path(__file__).parent/'icons'/'app-icon.png'));win.iconphoto(True,self.app_icon);
         if os.name=='nt':
             try:win.iconbitmap(str(Path(__file__).parent/'icons'/'app.ico'));win.iconbitmap(default=str(Path(__file__).parent/'icons'/'app.ico'))
@@ -41,14 +42,20 @@ class App:
         win.geometry(geometry); win.option_add('*Font',('Segoe UI',12)); win.option_add('*Menu.font',('Segoe UI',12))
         win.protocol('WM_DELETE_WINDOW',self.close); win.bind('<Escape>',lambda e:self.cancel())
         style=ttk.Style(); style.theme_use('clam'); style.configure('TCombobox',padding=8,font=('Segoe UI',12)); win.option_add('*TCombobox*Listbox.font',('Segoe UI',12)); style.configure('VPM.Vertical.TScrollbar',background=EDGE,troughcolor=BG,bordercolor=BG,arrowcolor=MUT)
-        head=tk.Frame(win,bg=BG); head.pack(fill='x',padx=20,pady=(20,14)); self.label(head,'PROFILES',size=11,bold=True).pack(side='left'); self.btn(head,'⚙',self.settings_home,tip='Settings').pack(side='right');self.btn(head,'',self.recovery_manager,tip='Backups & recovery',ico='copy',icon_only=True).pack(side='right',padx=4); self.btn(head,'↻',self.refresh,tip='Refresh folders').pack(side='right',padx=4)
+        head=tk.Frame(win,bg=BG); head.pack(fill='x',padx=20,pady=(20,14)); self.label(head,'PROFILES',size=11,bold=True).pack(side='left'); self.btn(head,'⚙',self.settings_home,tip='Settings').pack(side='right');self.update_button=self.btn(head,'',self.open_pending_update,tip='Manager update available');self.header_backup=self.btn(head,'',self.recovery_manager,tip='Backups & recovery',ico='copy',icon_only=True);self.header_backup.pack(side='right',padx=4); self.btn(head,'↻',self.refresh,tip='Refresh folders').pack(side='right',padx=4)
         self.story=tk.Frame(win,bg=BG); self.story.pack(fill='x',padx=17)
         self.footer=tk.Frame(win,bg=BG); self.footer.pack(side='bottom',fill='x',padx=17,pady=17)
         active_row=tk.Frame(self.footer,bg=BG);active_row.pack(fill='x',pady=(0,4));self.active_status=self.label(active_row,'',size=9,bold=True,wrap=330);self.active_status.pack(side='left',fill='x',expand=True);self.deploy_button=self.btn(active_row,'Deploy',self.deploy,tip='Apply selected profile without starting the game');self.status=self.label(self.footer,'',size=9,mut=True,wrap=410); self.status.pack(fill='x',pady=(0,5)); self.start=self.btn(self.footer,'Start VODKA',self.launch,primary=True); self.start.pack(fill='x',ipady=9); self.recover_button=self.btn(self.footer,'Recover transaction',self.recover_transaction); self.summary=self.label(self.footer,'',mut=True,size=9); self.summary.pack(pady=(8,0))
         self.body=tk.Frame(win,bg=BG); self.body.pack(fill='both',expand=True,padx=17,pady=(12,0)); self.canvas=tk.Canvas(self.body,bg=BG,highlightthickness=0); self.canvas.pack(side='left',fill='both',expand=True)
         self.scroll=ttk.Scrollbar(self.body,orient='vertical',command=self.canvas.yview,style='VPM.Vertical.TScrollbar'); self.canvas.configure(yscrollcommand=self.scroll.set)
         self.list=tk.Frame(self.canvas,bg=BG); self.cw=self.canvas.create_window((0,0),window=self.list,anchor='nw'); self.bind_scroll(self.canvas,self.list,self.cw,self.scroll); win.bind_all('<MouseWheel>',self.wheel); win.bind_all('<Button-4>',self.wheel); win.bind_all('<Button-5>',self.wheel)
-        self.render(); self.init_watch(); self.watch(); win.after(120,self.startup);self.process_tick();
+        self.render()
+        win.update_idletasks()
+        win.deiconify()
+        # Reveal the complete layout first; discovery and update checks follow.
+        win.after(120,self.startup)
+        self.init_watch(); win.after(1000,self.watch);self.process_tick()
+        if os.name=='nt' and getattr(sys,'frozen',False):win.after(2500,self.auto_update_check)
         if (self.s.root/'transaction.json').exists(): self.status.config(text='Interrupted switch detected. Use Settings → Recover transaction.')
     def center(self,d):
         d.update_idletasks(); import re
@@ -104,7 +111,7 @@ class App:
                 def show():
                     b._after=None
                     if not b.winfo_exists():return
-                    t=tk.Toplevel(b); t.wm_overrideredirect(True); t.wm_geometry(f'+{b.winfo_rootx()}+{b.winfo_rooty()+b.winfo_height()+3}'); self.label(tipframe:=tk.Frame(t,bg=EDGE),tip,size=9).pack(padx=7,pady=4); tipframe.pack(); b._tip=t
+                    t=tk.Toplevel(b); t.wm_overrideredirect(True); t.wm_geometry(f'+{b.winfo_rootx()}+{b.winfo_rooty()+b.winfo_height()+3}'); self.label(tipframe:=tk.Frame(t,bg=EDGE),b.tooltip,size=9).pack(padx=7,pady=4); tipframe.pack(); b._tip=t
                 b._after=self.w.after(650,show)
             def leave(e):
                 if getattr(b,'_after',None):
@@ -131,7 +138,7 @@ class App:
     def guard(self,fn,render=True):
         try:
             self.w.config(cursor='watch'); fn();
-            if not self.status.cget('text').startswith(('Launcher opened','VODKA launcher opened','VIMP launcher opened')):self.status.config(text='Ready · automatic backups enabled')
+            if not self.status.cget('text').startswith(('Launcher opened','VODKA launcher opened','FasterMP ready')):self.status.config(text='Ready · automatic backups enabled')
         except Exception as e:self.error(e)
         finally:
             self.w.config(cursor='');
@@ -218,7 +225,7 @@ class App:
                 if getattr(c,'_overflow',False) and steps:c.yview_scroll(steps,'units')
                 elif c.yview()[0]!=0:c.yview_moveto(0)
                 return 'break'
-    def refresh(self):self.guard(lambda:(self.s.discover(),self.detect_sixm(),self.scan_story_notice()))
+    def refresh(self):self.guard(lambda:(self.s.discover(),self.scan_story_notice()))
     def fingerprint(self):
         # Shallow directory metadata only; actual save payload is read on expansion/refresh.
         result=[]
@@ -254,7 +261,7 @@ class App:
         self.w.after(1600,self.watch)
     def select(self,n):
         self.w.focus_set(); self.selected=None if self.selected==n else n; self.saveid=None; self.more=False; self.modopen=False; self.confirm=None; self.render()
-        if self.selected==n and self.missing(n):self.w.after(80,lambda:self.prompt_missing(n) if self.selected==n else None)
+        if self.selected==n and self.mod_warning(n):self.w.after(80,lambda:self.prompt_missing(n) if self.selected==n else None)
     def render(self):
         if self.file_busy:return
         import json
@@ -299,7 +306,7 @@ class App:
         mods=self.s.mods(n) if sel and n not in PINNED else []
         missing=self.missing(n)
         installed=(not missing or bool(self.s.required_mod(n,include_disabled=True))) if n=='Sandbox' else False
-        return (meta['icon'],meta['caption'],sel,self.confirm==('remove',n),self.more if sel else False,self.modopen if sel else False,tuple((e['id'],e['name'],e['folder'],e['time']) for e in entries),tuple((q.name,q.name not in meta['disabled']) for q in mods),self.s.cfg.get('sixm','') if n=='Multiplayer' else '',missing,self.warning_text(n) if missing else '',self.story_notice if n==STORY else None,installed,tuple(meta.get('hidden',())))
+        return (meta['icon'],meta['caption'],sel,self.confirm==('remove',n),self.more if sel else False,self.modopen if sel else False,tuple((e['id'],e['name'],e['folder'],e['time']) for e in entries),tuple((q.name,q.name not in meta['disabled']) for q in mods),fastermp.installed(self.s) if n==MULTI else '',self.mod_warning(n),self.warning_text(n) if self.mod_warning(n) else '',self.story_notice if n==STORY else None,installed,tuple(meta.get('hidden',())))
     def process_tick(self):
         # One native snapshot per interval. The worker never touches Tk.
         self.process_job=None
@@ -381,11 +388,13 @@ class App:
         if self.file_busy:
             self.deploy_button.config(state='disabled');return
         a=(self.s.cfg.get('active') or {}).get('profile');active='Active deployment: '+display_name(a) if a else 'No managed profile deployed'
+        review=hardening.review_reason(self.s) if a and self.game_state=='closed' and not self.sync_pending else ''
+        if review:active='Last deployed: '+display_name(a)+' · Review required'
         if self.game_state=='running':active+=' · Running'
         selected_entry=next((e for e in self.s.entries(self.selected) if e['id']==self.saveid),None) if self.selected else None
         pending=self.game_state=='closed' and not self.sync_pending and hardening.pending(self.s,self.selected,selected_entry['snapshot'] if selected_entry else None)
         recorded=self.s.cfg.get('active') or {}
-        if a and self.game_state=='closed' and not self.sync_pending and recorded.get('runtime_state') is not None:
+        if a and not review and self.game_state=='closed' and not self.sync_pending and recorded.get('runtime_state') is not None:
             try:
                 if recorded['runtime_state']!=hardening.runtime_state(self.s) or recorded.get('path_state')!=hardening.path_state(self.s):active+=' · External changes'
             except (ValueError,OSError,KeyError):active+=' · Verify installation'
@@ -397,11 +406,11 @@ class App:
         ds='normal' if enabled else 'disabled'
         if self.deploy_button.cget('state')!=ds:self.deploy_button.config(state=ds)
         for n,(_,_,header,_,_) in self.cards.items():
-            self.show_packed(header._active,n==a,side='right',padx=(4,8))
+            self.show_packed(header._active,n==a and not review,side='right',padx=(4,8))
         if self.selected:
             e=next((e for e in self.s.entries(self.selected) if e['id']==self.saveid),None); summary=display_name(self.selected)+' · '+(e['name'] if e else 'New / existing game')
         else:summary='Select a profile to start'
-        if self.selected==MULTI:summary='Multiplayer · VIMP client'
+        if self.selected==MULTI:summary='Multiplayer · FasterMP'
         if self.summary.cget('text')!=summary:self.summary.config(text=summary)
         if not self.status.cget('text'):self.status.config(text='Vanilla protected · Automatic backups')
     def rounded(self,parent):
@@ -427,6 +436,8 @@ class App:
         i=self.label(header,'',size=23);i.pack(side='left',padx=(0,12));txt=tk.Frame(header,bg=CARD);txt.pack(side='left',fill='x',expand=True);a=self.label(txt,display_name(n),bold=True);a.pack(fill='x');b=self.label(txt,meta['caption'],size=9,mut=True);b.pack(fill='x',pady=(4,0))
         warning=self.label(txt,'',size=8);warning.config(fg='#f2bb72')
         for x in (i,txt,a,b,warning):x.bind('<Button-1>',lambda e:self.select(n))
+        if not story:
+            for x in (header,i,txt,a,b,warning):x.bind('<Button-3>',lambda e:self.mod_menu(e,n))
         if story:tk.Label(header,image=self.iconimg('lock'),bg=CARD).pack(side='right')
         else:
             remove=self.btn(header,'×',lambda:self.remove(n),tip='Archive profile');remove.pack(side='right');header._remove=remove
@@ -507,13 +518,14 @@ class App:
                 if n=='Sandbox':
                     panel._f4=self.label(mroot,'Press F4 in-game to open the Kerosene mod menu.',mut=True,size=9,wrap=420)
             panel._modlist=tk.Frame(mroot,bg=CARD);panel._modrows=tk.Frame(panel._modlist,bg=CARD);panel._modrows.pack(fill='x');panel._mod_widgets={};panel._nomods=self.label(panel._modrows,'No mods installed. Add trusted files or a ZIP.',mut=True,size=9,wrap=330)
+            for widget in (mroot,m,heading,panel._modcount,panel._modlist,panel._modrows,panel._nomods):widget.bind('<Button-3>',lambda e:self.mod_menu(e,n))
         self.update_details(panel,n);return panel
     def update_multiplayer(self,panel):
         for w in panel.winfo_children():w.destroy()
         panel._selected_id=None
-        self.label(panel,'Multiplayer progress is managed by the server where supported. VIMP manages its own mods.',mut=True,size=9,wrap=430).pack(fill='x',pady=(4,8))
+        self.label(panel,'FasterMP loads only in this profile. Start VODKA, load into the world and press F8 to browse servers. Server progress is separate from your story saves.',mut=True,size=9,wrap=430).pack(fill='x',pady=(4,8))
         self.required_mod_button(panel,MULTI).pack(fill='x',pady=5)
-        if not self.missing(MULTI):self.btn(panel,'Open VIMP folder',lambda:openfolder(Path(self.s.cfg['sixm']).parent),ico='folder-open').pack(fill='x',pady=5)
+        if not self.missing(MULTI):self.btn(panel,'Open FasterMP folder',lambda:openfolder(fastermp.package_path(self.s)),ico='folder-open').pack(fill='x',pady=5)
     def make_save_row(self,rows,n,e):
         r=tk.Frame(rows,bg=BLUE if self.saveid==e['id'] else CARD); radio=self.btn(r,'●' if self.saveid==e['id'] else '○',lambda e=e:self.pick(e),tip='Select save');radio.pack(side='left',padx=(10,10));names=tk.Frame(r,bg=r.cget('bg')); names.pack(side='left',fill='x',expand=True); field=self.entry(names,e['name'],lambda name,e=e:(self.s.rename_save(n,e,name),e.update(name=name.strip()),self.update_footer()));field.pack(fill='x',ipady=6);desc=self.label(names,'',size=8,mut=True);desc.pack(fill='x',pady=(4,0)); self.btn(r,'⇩',lambda e=e:self.export(n,e),tip='Export save ZIP').pack(side='left',padx=5); self.btn(r,'⧉',lambda e=e:self.clone(n,e),tip='Clone independent save set').pack(side='left'); self.btn(r,'×',lambda e=e:self.delete_save(n,e),tip='Delete or hide save').pack(side='left',padx=(6,10))
         r.bind('<Button-3>',lambda ev,e=e:self.save_menu(ev,n,e))
@@ -564,7 +576,7 @@ class App:
         arrow=self.iconimg('chevron-up' if self.modopen else 'chevron-down')
         if panel._modtoggle.cget('image')!=str(arrow):panel._modtoggle.config(image=arrow)
         if n in ('Sandbox','Multiplayer'):
-            state=(bool(self.s.required_mod(n,include_disabled=True)) if n=='Sandbox' else not self.missing(n),self.missing(n))
+            state=(bool(self.s.required_mod(n,include_disabled=True)) if n=='Sandbox' else not self.missing(n),self.missing(n),self.mod_warning(n))
             if panel._required_state!=state:
                 # Keep the surrounding section intact; only the install/status action changes.
                 if panel._required:panel._required.destroy()
@@ -582,6 +594,7 @@ class App:
                 line=tk.Frame(panel._modrows,bg=CARD);v=tk.BooleanVar(value=on)
                 cb=tk.Checkbutton(line,text='  '+q.name,variable=v,command=lambda q=q,v=v:self.mod_toggle(n,q.name,v.get()),image=self.iconimg('checkbox-off'),selectimage=self.iconimg('checkbox-on'),compound='left',indicatoron=False,offrelief='flat',relief='flat',overrelief='flat',bd=0,highlightthickness=1,highlightbackground=CARD,highlightcolor=ACC,bg=CARD,fg=FG,activebackground=BLUE,activeforeground=FG,selectcolor=CARD,font=('Segoe UI',13),anchor='w',padx=7,pady=8,cursor='hand2',takefocus=True)
                 cb.pack(side='left',fill='x',expand=True);self.btn(line,'×',lambda q=q:self.mod_remove(n,q),tip='Archive mod').pack(side='right',padx=(8,0));panel._mod_widgets[q.name]=(line,v,cb)
+                for widget in (line,*line.winfo_children()):widget.bind('<Button-3>',lambda e,name=q.name:self.mod_menu(e,n,name))
             line,v,cb=panel._mod_widgets[q.name]
             if v.get()!=on:v.set(on)
         self.show_packed(panel._nomods,not mods,fill='x',pady=4)
@@ -748,14 +761,65 @@ class App:
             card=self.cards.get(n)
             if card and card[1]._detail:self.update_mod_section(card[1]._detail._panel,n)
         self.render()
+    def mod_menu(self,event,n,name=None):
+        if n in PINNED or self.file_busy or self.six_busy:return 'break'
+        m=tk.Menu(self.w,tearoff=False)
+        if name is not None:
+            m.add_command(label='Copy',command=lambda:self.copy_mod(n,name))
+            m.add_command(label='Cut',command=lambda:self.copy_mod(n,name,move=True))
+        m.add_command(label='Paste',state='normal' if self.mod_clipboard else 'disabled',command=lambda:self.paste_mod(n))
+        if name is not None:
+            m.add_separator()
+            try:files=self.s.mod_settings(n,name)
+            except (ValueError,OSError):files=[]
+            if len(files)==1:m.add_command(label='Mod Settings',command=lambda f=files[0]:self.open_mod_settings(n,name,f))
+            elif files:
+                sub=tk.Menu(m,tearoff=False)
+                root=self.s.mod_path(n,name)
+                for f in files:sub.add_command(label=str(f.relative_to(root)),command=lambda f=f:self.open_mod_settings(n,name,f))
+                m.add_cascade(label='Mod Settings',menu=sub)
+            m.add_command(label='Open mod folder',command=lambda:self.guard(lambda:openfolder(self.s.mod_path(n,name) if self.s.mod_path(n,name).is_dir() else self.s.mod_path(n,name).parent),False))
+            on=name not in self.s.cfg['profiles'][n]['disabled']
+            m.add_command(label='Disable' if on else 'Enable',command=lambda:self.mod_toggle(n,name,not on))
+            m.add_separator();m.add_command(label='Delete',command=lambda:self.mod_remove(n,self.s.profile(n)/'mods'/name))
+        else:m.add_command(label='Import mod',command=lambda:self.add_mod(n))
+        try:m.tk_popup(event.x_root,event.y_root)
+        finally:m.grab_release()
+        return 'break'
+    def copy_mod(self,n,name,move=False):
+        try:
+            self.s.mod_path(n,name);self.mod_clipboard=(n,name,move)
+            self.status.config(text=('Cut ' if move else 'Copied ')+name+' · Right-click another profile or its Mods section and Paste')
+        except Exception as ex:self.error(ex)
+    def paste_mod(self,n):
+        if not self.mod_clipboard or n in PINNED:return
+        source,name,move=self.mod_clipboard
+        if self.file_busy or self.six_busy:return
+        try:
+            self.s.mod_path(source,name)
+            if any(q.name.casefold()==name.casefold() for q in self.s.mods(n)):
+                messagebox.showinfo('Paste mod','Mod already installed in profile: '+n,parent=self.w);return
+            def done(_):
+                if move:self.mod_clipboard=None
+                self.modopen=True;self.status.config(text=('Moved ' if move else 'Copied ')+name+' to '+n+' · Deploy to apply')
+            self.run_job('Moving mod' if move else 'Copying mod',lambda:(assert_closed(),self.s.transfer_mod(source,name,n,move))[1],done)
+        except Exception as ex:self.error(ex)
+    def open_mod_settings(self,n,name,path):
+        try:
+            assert_closed()
+            if path not in self.s.mod_settings(n,name):raise ValueError('The INI file is no longer present in this mod package.')
+            if os.name=='nt':
+                editor=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32'/'notepad.exe'
+                win_runtime.launch_external(editor,os.environ,args=(path,))
+            else:subprocess.Popen(['xdg-open',str(path)])
+            self.status.config(text='Editing '+path.name+' in '+n+' · Deploy to apply changes')
+        except Exception as ex:self.error(ex)
     def mod_remove(self,n,q):
-        import shutil
-        from core import stamp
-        if messagebox.askyesno('Archive mod',f'Archive {q.name}? This does not delete it permanently.',parent=self.w):
-            def archive():
-                from core import writejson,safe_tree
-                safe_tree(q);dest=self.s.root/'archive'/('mod-'+stamp());dest.mkdir();writejson(dest/'origin.json',{'profile':n,'package':q.name,'reason':'Deleted mod package'});q.rename(dest/'package')
-            self.guard(archive)
+        if messagebox.askyesno('Delete mod',f'Delete {q.name} from {n}? The package will be kept in Backups & recovery.',parent=self.w):
+            def done(_):
+                if self.mod_clipboard and self.mod_clipboard[:2]==(n,q.name):self.mod_clipboard=None
+                self.status.config(text='Mod archived · Deploy to apply')
+            self.run_job('Archiving mod',lambda:(assert_closed(),self.s.archive_mod(n,q.name))[1],done)
     def remove(self,n):
         if self.confirm!=('remove',n):self.confirm=('remove',n); self.render();return
         self.confirm=None; self.guard(lambda:self.s.remove(n));
@@ -789,28 +853,29 @@ class App:
         if g['collapsed'] and self.selected in g['children']:self.selected=None;self.saveid=None
         self.s.save();self.render()
     def required_mod_button(self,parent,n):
-        name='Kerosene' if n=='Sandbox' else 'VIMP'
+        name='Kerosene' if n=='Sandbox' else 'FasterMP'
         installed=bool(self.s.required_mod(n,include_disabled=True)) if n=='Sandbox' else not self.missing(n)
         if installed:
             disabled=self.missing(n)
             b=self.btn(parent,name+' installed'+(' · Disabled' if disabled else ''),lambda:self.check_mod_updates(n),ico='check',tip='Check for updates')
-            b.config(fg='#f2bb72' if disabled else ACC)
+            b.config(fg=('#f2bb72' if self.mod_warning(n) else MUT) if disabled else ACC)
             return b
-        return self.btn(parent,'Install / locate '+name,self.install_kerosene if n=='Sandbox' else self.install_sixm,ico='download')
+        return self.btn(parent,('Install / locate ' if n=='Sandbox' else 'Install ')+name,self.install_kerosene if n=='Sandbox' else self.install_fastermp,ico='download')
     def mod_binary(self,n):
         if n=='Multiplayer':
-            p=self.s.cfg.get('sixm','');return Path(p) if p else None
+            return fastermp.package_path(self.s)/'mods'/'sixm.dll' if fastermp.installed(self.s) else None
         q=self.s.required_mod(n,include_disabled=True)
         if not q:return None
         files=[f for f in ([q] if q.is_file() else q.rglob('*')) if f.is_file() and f.suffix.casefold() in ('.asi','.dll') and 'kerosene' in f.stem.casefold()];return next((f for f in files if f.name.casefold()=='kerosene.asi'),files[0] if files else None)
     def check_mod_updates(self,n):
-        name='Kerosene' if n=='Sandbox' else 'VIMP';project='Kerosene' if n=='Sandbox' else 'VIMP'
+        if n==MULTI:self.install_fastermp();return
+        name='Kerosene' if n=='Sandbox' else 'FasterMP';project='Kerosene'
         d=self.dialog(name+' · Updates');f=tk.Frame(d,bg=CARD);f.pack(padx=24,pady=24,fill='both',expand=True)
         self.label(f,project+' installed',size=17,bold=True).pack(fill='x');self.label(f,'Check the official project for newer releases. Nothing is installed or replaced automatically.',mut=True,wrap=420).pack(fill='x',pady=(10,14))
         status=self.label(f,'Installed version: not checked',wrap=420);status.pack(fill='x',pady=5)
         remote=self.label(f,'Latest release: not checked',wrap=420);remote.pack(fill='x',pady=5)
         msg=self.label(f,'',mut=True,wrap=420);msg.pack(fill='x',pady=8)
-        url=[kerosene.RELEASE if n=='Sandbox' else 'https://github.com/'+sixm.REPOSITORY+'/releases'];events=queue.Queue()
+        url=[kerosene.RELEASE];events=queue.Queue()
         def poll():
             if not d.winfo_exists():return
             try:kind,value=events.get_nowait()
@@ -829,47 +894,56 @@ class App:
                 try:
                     installed=mod_updates.installed_version(binary,record)
                     if n=='Sandbox' and not installed:installed=mod_updates.kerosene_version(binary,self.s.root/'downloads')
-                    latest,link=(mod_updates.latest_kerosene if n=='Sandbox' else mod_updates.latest_sixm)()
+                    latest,link=mod_updates.latest_kerosene()
                     events.put(('ok',(installed,latest,link)))
                 except Exception as ex:events.put(('error',(installed,ex)))
             threading.Thread(target=worker,daemon=True).start();d.after(100,poll)
         check=self.btn(f,'Check for updates',start,primary=True,ico='refresh');check.pack(fill='x',pady=5)
         self.btn(f,'View official release',lambda:webbrowser.open(url[0])).pack(fill='x',pady=5)
-        if n=='Multiplayer':self.btn(f,'Download / update VIMP',lambda:(d.destroy(),self.install_sixm(update=True))).pack(fill='x',pady=5)
-        else:
-            self.btn(f,'Download / update Kerosene',lambda:(d.destroy(),self.install_kerosene())).pack(fill='x',pady=5)
-            self.btn(f,'Open installed mod folder',lambda:openfolder(self.s.profile(n)/'mods'),ico='folder-open').pack(fill='x',pady=5)
-            self.btn(f,'Mod project / installation guide',lambda:webbrowser.open('https://kerosene.gg/docs/')).pack(fill='x',pady=5)
+        self.btn(f,'Download / update Kerosene',lambda:(d.destroy(),self.install_kerosene())).pack(fill='x',pady=5)
+        self.btn(f,'Open installed mod folder',lambda:openfolder(self.s.profile(n)/'mods'),ico='folder-open').pack(fill='x',pady=5)
+        self.btn(f,'Mod project / installation guide',lambda:webbrowser.open('https://kerosene.gg/docs/')).pack(fill='x',pady=5)
         self.btn(f,'Close',d.destroy).pack(fill='x',pady=5);self.show_dialog(d);start()
-    def detect_sixm(self):
-        p=self.s.cfg.get('sixm','')
-        if p and Path(p).is_file():return True
-        found=sixm.locate()
-        if len(found)==1:self.s.cfg['sixm']=str(found[0]);self.s.save();return True
-        return False
     def missing(self,n):
         if n=='Sandbox':return not bool(self.s.required_mod(n))
         if n=='Multiplayer':
-            p=self.s.cfg.get('sixm','');return not (p and Path(p).is_file())
+            return not fastermp.installed(self.s)
         return False
     def external_kerosene(self):
         p=self.s.cfg.get('paths',{}).get('runtime')
         if not p:return False
         r=Path(p).parent
         return all(q.is_file() for q in (r/'mods'/'Kerosene.asi',r/'mods'/'ViceHook.dll',r/'xinput1_4.dll'))
+    def mod_warning(self,n):
+        return self.missing(n) and not (n=='Sandbox' and self.s.cfg['profiles'][n].get('kerosene_warning_dismissed',False))
+    def set_kerosene_warning(self,enabled):
+        meta=self.s.cfg['profiles']['Sandbox'];old=meta.get('kerosene_warning_dismissed',False)
+        meta['kerosene_warning_dismissed']=not enabled
+        try:self.s.save()
+        except Exception:
+            meta['kerosene_warning_dismissed']=old;raise
+        self.render()
     def warning_text(self,n):
         if n=='Sandbox' and self.external_kerosene():return '!  Kerosene found outside Sandbox · copy to profile'
-        return '!  '+('Kerosene' if n=='Sandbox' else 'VIMP')+' not installed / enabled'
-    def prompt_missing(self,n):
-        if self.file_busy:return
-        if self.w.grab_current() is not None:return
-        if n=='Multiplayer' and self.detect_sixm():self.render();return
-        if not self.missing(n):return
-        name='Kerosene' if n=='Sandbox' else 'VIMP'
+        return '!  '+('Kerosene' if n=='Sandbox' else 'FasterMP')+' not installed / enabled'
+    def prompt_missing(self,n,on_continue=None):
+        if self.file_busy or self.w.grab_current() is not None:return
+        if not self.mod_warning(n):return
+        name='Kerosene' if n=='Sandbox' else 'FasterMP'
         desc=name+(' (God Mode/Client Menu)' if n=='Sandbox' else ' (Multiplayer Mod)')
-        d=self.dialog(name+' required');f=tk.Frame(d,bg=CARD);f.pack(padx=24,pady=24,fill='both');t=self.label(f,'!  '+desc+' is not ready',size=16,bold=True);t.config(fg='#f2bb72');t.pack(fill='x');self.label(f,('Kerosene was found in the live VODKA installation. Copy it into Sandbox or install the original package.' if n=='Sandbox' and self.external_kerosene() else 'This profile needs '+name+'. Install the original release, locate an existing copy, or cancel and keep organizing your saves.'),mut=True,wrap=350).pack(fill='x',pady=14)
-        def go():d.destroy();(self.install_kerosene if n=='Sandbox' else self.install_sixm)()
-        self.btn(f,'Install / locate '+name,go,primary=True,ico='download').pack(fill='x',pady=5);self.btn(f,'Cancel',d.destroy).pack(fill='x',pady=5);self.show_dialog(d)
+        d=self.dialog(name+(' optional' if n=='Sandbox' else ' required'));f=tk.Frame(d,bg=CARD);f.pack(padx=24,pady=24,fill='both')
+        t=self.label(f,'!  '+desc+' is not ready',size=16,bold=True);t.config(fg='#f2bb72');t.pack(fill='x')
+        message=('Kerosene is optional. You can play Sandbox without it, with your other enabled mods. Dismiss the reminder or install / enable Kerosene.' if n=='Sandbox' else 'Download the verified FasterMP client to use the multiplayer profile.')
+        if n=='Sandbox' and self.external_kerosene():message+=' Kerosene was also detected in the live VODKA installation.'
+        self.label(f,message,mut=True,wrap=350).pack(fill='x',pady=14)
+        def go():d.destroy();(self.install_kerosene if n=='Sandbox' else self.install_fastermp)()
+        self.btn(f,('Install / locate ' if n=='Sandbox' else 'Install ')+name,go,primary=True,ico='download').pack(fill='x',pady=5)
+        if n=='Sandbox':
+            def dismiss():
+                d.destroy();self.set_kerosene_warning(False)
+                if on_continue:self.w.after_idle(on_continue)
+            self.btn(f,'Continue without Kerosene',dismiss).pack(fill='x',pady=5)
+        self.btn(f,'Cancel',d.destroy).pack(fill='x',pady=5);self.show_dialog(d)
     def install_kerosene(self):
         if self.six_busy:return
         d=self.dialog('Sandbox · Kerosene');f=tk.Frame(d,bg=CARD);f.pack(padx=24,pady=24,fill='both',expand=True);self.label(f,'Kerosene',size=18,bold=True).pack(fill='x');self.label(f,'Download the original LARP ZIP for VODKA. It is verified and copied into Sandbox only; no batch files are executed.',mut=True,wrap=420).pack(fill='x',pady=12);msg=self.label(f,'Choose an installation method.',mut=True,wrap=420);msg.pack(fill='x',pady=10);bar=ttk.Progressbar(f,maximum=100);bar.pack(fill='x',pady=8);events=queue.Queue();cancel=threading.Event()
@@ -936,7 +1010,10 @@ class App:
         paths=self.s.cfg.get('paths',{})
         if not paths.get('title') or not paths.get('runtime'):return
         configured=Path(paths['title']).resolve();runtime=Path(paths['runtime']).parent
-        conflict=self.path_conflict(); candidates=[configured]+data_candidates(runtime)
+        conflict=self.path_conflict()
+        if conflict:self.story_notice=('conflict',0);return
+        if self.s.cfg['initialized'] and self.s.entries(STORY):return
+        candidates=[configured]+data_candidates(runtime)
         for q in dict.fromkeys(Path(q).resolve() for q in candidates):
             try:
                 found=slots(q)
@@ -1111,6 +1188,83 @@ class App:
                 self.run_job('Cleaning old backups',clean,lambda _: (d.destroy(),self.status.config(text='Backup cleanup completed')),d)
             self.run_job('Reviewing backups',lambda:reliability.review_automatic_cleanup(self.s,keep),preview,d)
         self.btn(f,'Review eligible backups',review,primary=True).pack(fill='x',pady=12);self.btn(f,'Cancel',d.destroy).pack(fill='x');self.show_dialog(d)
+    def update_ready(self):
+        if self.game_state!='closed' or self.sync_pending or self.six_busy or self.file_busy:
+            raise ValueError('Close VODKA and wait for pending operations before updating.')
+        if (self.s.root/'transaction.json').exists():raise ValueError('Recover the interrupted deployment before updating.')
+        assert_closed()
+        six=self.s.cfg.get('sixm')
+        if six and Path(six).name.lower() in processes():raise ValueError('Close the retired multiplayer launcher before updating.')
+    def auto_update_check(self):
+        if not self.s.cfg.get('auto_update_check',True):return
+        if self.game_state!='closed' or self.file_busy or self.sync_pending or self.six_busy or self.w.grab_current() is not None:
+            self.w.after(win_runtime.GAME_POLL_MS,self.auto_update_check);return
+        self.check_manager_update(automatic=True)
+    def set_update_notice(self,release):
+        self.update_release=release
+        if release is None:
+            self.update_button.pack_forget();return
+        if self.update_icon is None:
+            import base64
+            reference=self.iconimg('refresh')
+            size=max(reference.width(),reference.height()) if reference else round(self.w.winfo_fpixels('1i')/4)
+            self.update_icon=tk.PhotoImage(master=self.w,data=base64.b64encode(update_badge.png(size+4)).decode('ascii'),format='png')
+        self.update_button.tooltip=f'{release.tag} available · Manager update'
+        self.update_button.config(image=self.update_icon,text='',width=self.update_icon.width()+14,height=self.update_icon.height()+10,padx=0,pady=0)
+        if not self.update_button.winfo_manager():self.update_button.pack(side='right',padx=4,before=self.header_backup)
+    def open_pending_update(self):
+        if self.update_release is not None:self.offer_manager_update(self.update_release,self.w)
+    def offer_manager_update(self,release,owner):
+        try:self.update_ready()
+        except Exception as ex:messagebox.showinfo('Manager updates',str(ex),parent=owner);return
+        if not (os.name=='nt' and getattr(sys,'frozen',False)):
+            if messagebox.askyesno('Manager update available',f'{release.tag} is available. Open the official release page? Automatic installation requires the Windows EXE.',parent=owner):webbrowser.open(release.page)
+            return
+        if not messagebox.askyesno('Manager update available',f'{release.tag} is available. Download the verified executable and restart Profile Manager? Your profiles and backups will stay in place.',parent=owner):return
+        try:self.update_ready()
+        except Exception as ex:messagebox.showerror('Manager update',str(ex),parent=owner);return
+        def prepare():
+            assert_closed()
+            return manager_update.prepare(Path(sys.executable),release,hardening.VERSION)
+        self.run_job('Downloading and verifying manager update',prepare,lambda folder:self.w.after_idle(lambda:self.install_manager_update(folder)),owner)
+    def check_manager_update(self,parent=None,automatic=False):
+        if self.update_check_busy:
+            if not automatic:messagebox.showinfo('Manager updates','An update check is already running.',parent=parent or self.w)
+            return
+        try:self.update_ready()
+        except Exception as ex:
+            if not automatic:messagebox.showinfo('Manager updates',str(ex),parent=parent or self.w)
+            return
+        self.update_check_busy=True;events=queue.Queue()
+        def worker():
+            try:events.put((True,manager_update.check(hardening.VERSION)))
+            except Exception as ex:events.put((False,ex))
+        def poll():
+            try:ok,result=events.get_nowait()
+            except queue.Empty:self.w.after(250,poll);return
+            self.update_check_busy=False
+            owner=parent if parent is not None and parent.winfo_exists() else self.w
+            if not ok:
+                # Startup checks are non-intrusive; keep any prior valid notice.
+                hardening.log(self.s,'Manager update check failed: '+type(result).__name__)
+                if not automatic:
+                    if isinstance(result,secure_http.CertificateValidationError):
+                        if messagebox.askyesno('Secure update unavailable',str(result)+'\n\nOpen the official GitHub releases page?',parent=owner):webbrowser.open(manager_update.RELEASES)
+                    else:messagebox.showerror('Manager updates',str(result),parent=owner)
+                return
+            self.set_update_notice(result)
+            # Automatic checks only set the icon; never interrupt the user's launch.
+            if automatic:return
+            if result is None:messagebox.showinfo('Manager updates','You are running the latest available version.',parent=owner);return
+            self.offer_manager_update(result,owner)
+        threading.Thread(target=worker,daemon=True).start();self.w.after(250,poll)
+    def install_manager_update(self,folder):
+        try:
+            self.update_ready()
+            self.s.cfg['geometry']=self.w.geometry();self.s.save()
+            manager_update.launch_helper(folder)
+            self.close()
+        except Exception as ex:self.error(ex)
     def settings_home(self):
         d=self.dialog('Settings');d.configure(bg=BG)
         # Sizes use the actual font/DPI scaling, not an independent hardcoded window scale.
@@ -1208,11 +1362,14 @@ class App:
         self.label(l,'Interface scale',size=10).pack(fill='x');self.label(l,'Restart to apply.',size=8,mut=True).pack(fill='x',pady=(px(3),0))
         def set_scale(_):self.s.cfg['ui_scale']=int(scale.get().rstrip('%'));self.s.save()
         scale.bind('<<ComboboxSelected>>',set_scale)
+        if 'Sandbox' in self.s.cfg['profiles']:
+            warning=tk.BooleanVar(value=not self.s.cfg['profiles']['Sandbox'].get('kerosene_warning_dismissed',False))
+            tk.Checkbutton(p,text='Warn when Kerosene is missing or disabled',variable=warning,command=lambda:self.set_kerosene_warning(warning.get()),bg=CARD,fg=FG,selectcolor=EDGE,activebackground=CARD,activeforeground=FG,anchor='w').pack(fill='x',padx=px(19),pady=px(8))
         action(p,'Import entire profile','Restore a portable profile ZIP.',lambda:self.import_profile_ui(d),'Import')
         action(p,'Export selected profile','Save a portable copy of the selected profile.',lambda:self.export_profile_ui(d),'Export')
         action(p,'Reset deployment to Vanilla','Prepare the unmodified profile without launching.',lambda:(d.destroy(),setattr(self,'selected',STORY),setattr(self,'saveid',None),self.render(),self.deploy()),'Reset')
-        p=frames['Paths'];heading(p,'Installation paths','Locate VODKA, VIMP and the files managed by this application.')
-        action(p,'VODKA / VIMP paths','Review or change detected installation locations.',lambda:(d.destroy(),self.settings()),'Configure')
+        p=frames['Paths'];heading(p,'Installation paths','Locate VODKA and the files managed by this application.')
+        action(p,'VODKA paths','Review or change detected installation locations.',lambda:(d.destroy(),self.settings()),'Configure')
         action(p,'Manager data','Profiles, saves and local recovery history.',lambda:openfolder(self.s.root))
         action(p,'VODKA installation','Open the active game folder in Explorer.',lambda:self.guard(lambda:openfolder(self.s.paths()[2]),False))
         action(p,'Verify changed installation','Back up and reset ownership after an installation change.',lambda:self.verify_installation(d),'Verify')
@@ -1223,6 +1380,10 @@ class App:
         p=frames['About'];heading(p,'VODKA Profile Manager '+hardening.VERSION,'Unofficial community project · No telemetry · Local diagnostics only.')
         def copy_diag():
             self.run_job('Preparing diagnostics',lambda:hardening.diagnostics(self.s),lambda v:(self.w.clipboard_clear(),self.w.clipboard_append(v),messagebox.showinfo('Diagnostics','Privacy-safe summary copied to clipboard.',parent=d)),d)
+        auto=tk.BooleanVar(value=self.s.cfg.get('auto_update_check',True))
+        def set_auto():self.s.cfg['auto_update_check']=auto.get();self.s.save()
+        tk.Checkbutton(p,text='Automatically check for manager updates on startup',variable=auto,command=set_auto,bg=CARD,fg=FG,selectcolor=EDGE,activebackground=CARD,activeforeground=FG,anchor='w').pack(fill='x',padx=px(19),pady=px(8))
+        action(p,'Application updates','Download published versions from GitHub, verify SHA-256, and restart when approved.',lambda:self.check_manager_update(d),'Check for updates')
         action(p,'Diagnostic information','Copy a summary without personal paths.',copy_diag,'Copy')
         action(p,'Local logs','Open diagnostic logs in Explorer.',lambda:openfolder(self.s.root/'logs') if (self.s.root/'logs').exists() else openfolder(self.s.root))
         for page in frames.values():tk.Frame(page,bg=CARD,height=px(13)).pack(fill='x')
@@ -1236,13 +1397,7 @@ class App:
         d.deiconify();d.lift();d.focus_set()
         if os.name=='nt':self.apply_native_icon(d)
     def verify_installation(self,d):
-        if not messagebox.askyesno('Verify installation?', 'Back up the current live files and clear managed ownership without attributing them to a profile? Your stored saves remain unchanged. You can then import the current save or deploy a known save.',parent=d):return
-        def work():
-            assert_closed()
-            if (self.s.root/'transaction.json').exists():raise ValueError('Recover the interrupted transaction first.')
-            if self.path_conflict():raise ValueError('Correct the actual data path in Settings first.')
-            self.s.capture(record_active=False,reason='Installation verification');self.s.cfg['active']=None;self.s.save()
-        self.run_job('Backing up current installation',work,lambda _:self.status.config(text='Installation verified · No managed profile deployed'),d)
+        d.destroy();self.settings(verify=True)
     def export_profile_ui(self,d):
         n=self.selected
         if not n or n==MULTI:messagebox.showinfo('Export profile','Select a single-player profile first.',parent=d);return
@@ -1262,15 +1417,15 @@ class App:
         def done(n):
             self.selected=n;self.saveid=None;d.destroy();self.status.config(text='Profile imported · Not deployed')
         self.run_job('Importing profile',lambda:hardening.import_profile(self.s,path),done,d)
-    def settings(self,initial=None,setup=False,candidates=()):
-        d=self.dialog('Locate VODKA' if setup else 'VODKA settings');d.geometry('775x750' if len(candidates)>1 else '775x680');f=tk.Frame(d,bg=CARD);f.pack(fill='both',expand=True,padx=15,pady=15);p=initial if initial is not None else self.s.cfg['paths']; default=Path(os.environ.get('APPDATA',str(Path.home())))/'app.skuza.vodka'/'data'/'7952987A'; vals={}
-        if len(candidates)>1 and not self.s.cfg.get('active'):
+    def settings(self,initial=None,setup=False,candidates=(),verify=False):
+        d=self.dialog('Locate VODKA' if setup else 'VODKA settings');d.geometry('775x750' if len(candidates)>1 or self.s.cfg.get('active') else '775x680');f=tk.Frame(d,bg=CARD);f.pack(fill='both',expand=True,padx=15,pady=15);p=initial if initial is not None else self.s.cfg['paths']; default=Path(os.environ.get('APPDATA',str(Path.home())))/'app.skuza.vodka'/'data'/'7952987A'; vals={}
+        if len(candidates)>1:
             self.label(f,'Detected installations',bold=True).pack(fill='x');choice=ttk.Combobox(f,values=[str(q) for q in candidates],state='readonly');choice.pack(fill='x',pady=3);choice.set('Choose an installation…')
             def picked(ev):
                 for k,v in guess(choice.get()).items():vals[k].set(v)
             choice.bind('<<ComboboxSelected>>',picked)
         for k,label,initial in [('launcher','VODKA launcher (vodka-launcher.exe)',''),('runtime','VODKA runtime (vodka.exe)',''),('title','Title data folder (7952987A)',str(default))]:
-            self.label(f,label,bold=True).pack(fill='x',pady=(8,3));r=tk.Frame(f,bg=CARD);r.pack(fill='x');v=tk.StringVar(value=p.get(k,initial));vals[k]=v;en=tk.Entry(r,textvariable=v,font=('Segoe UI',13));en.pack(side='left',fill='x',expand=True,ipady=5);en.config(state='readonly' if self.s.cfg.get('active') else 'normal')
+            self.label(f,label,bold=True).pack(fill='x',pady=(8,3));r=tk.Frame(f,bg=CARD);r.pack(fill='x');v=tk.StringVar(value=p.get(k,initial));vals[k]=v;en=tk.Entry(r,textvariable=v,font=('Segoe UI',13));en.pack(side='left',fill='x',expand=True,ipady=5);en.config(state='normal')
             def browse(k=k,v=v):
                 x=filedialog.askdirectory(parent=d) if k=='title' else filedialog.askopenfilename(parent=d,filetypes=[('Executable','*.exe')]);
                 if x:v.set(x)
@@ -1278,35 +1433,54 @@ class App:
                     vals['runtime'].set(str(Path(x).parent/'vodka.exe')); ds=data_candidates(Path(x).parent)
                     if len(ds)==1:vals['title'].set(str(ds[0]))
             self.btn(r,'Browse',browse).pack(side='right',padx=4)
-            if self.s.cfg.get('active'):r.winfo_children()[-1].config(state='disabled')
-        if not self.s.cfg.get('active'):
-            self.btn(f,'Find data folder',lambda:self.find_title_folder(d,vals)).pack(anchor='e',pady=3)
+        self.btn(f,'Find data folder',lambda:self.find_title_folder(d,vals)).pack(anchor='e',pady=3)
         self.label(f,'Use VODKA → Game Paths to verify the actual data folder. Close both VODKA processes before switching. Existing mods will be preserved in a separate profile.',size=9,mut=True,wrap=540).pack(fill='x',pady=9)
-        if self.path_conflict() and self.s.cfg.get('active'):
-            def correct_path():
-                explicit,_=configured_data(Path(self.s.cfg['paths']['runtime']).parent)
-                if len(explicit)!=1:messagebox.showinfo('Save location','Cannot uniquely determine the configured live path. Check VODKA settings.',parent=d);return
-                new=explicit[0]
-                if not messagebox.askyesno('Correct live path?', 'Back up both locations and clear the previous active deployment? Existing profile saves remain untouched. The new location is not assumed to be Vanilla.',parent=d):return
-                def work():
-                    assert_closed();self.s.rebind_live_path(new)
-                def done(_):
-                    d.destroy();self.scan_story_notice();self.status.config(text='Live path corrected · Import Current Save if desired')
-                self.run_job('Correcting live data path',work,done,d)
-            self.btn(f,'Correct detected live path',correct_path).pack(fill='x',pady=5)
-        self.label(f,'Optional VIMP launcher (.exe)',bold=True).pack(fill='x',pady=(4,3)); sr=tk.Frame(f,bg=CARD);sr.pack(fill='x');six=tk.StringVar(value=self.s.cfg.get('sixm',''));tk.Entry(sr,textvariable=six).pack(side='left',fill='x',expand=True,ipady=4)
-        def choose_six():
-            x=filedialog.askopenfilename(parent=d,filetypes=[('Executable','*.exe')]);
-            if x:six.set(x)
-        self.btn(sr,'Browse',choose_six).pack(side='right',padx=4)
-        def save():
-            old=self.s.cfg['paths'];self.s.cfg['paths']={k:v.get().strip() for k,v in vals.items()}
+        reason=hardening.review_reason(self.s)
+        if reason or self.s.cfg.get('active') or verify:
+            msg=(reason+' ' if reason else '')+'You can edit paths while a profile is deployed. Changes require a recovery backup before ownership is updated.'
+            notice=self.label(f,msg,mut=True,wrap=540,size=9);notice.pack(fill='x',pady=(2,8))
+        if self.path_conflict():
+            explicit,_=configured_data(Path(self.s.cfg['paths']['runtime']).parent)
+            if len(explicit)==1:
+                self.btn(f,'Use detected live data path',lambda:vals['title'].set(str(explicit[0]))).pack(fill='x',pady=4)
+        def save(force=False):
+            new={k:v.get().strip() for k,v in vals.items()}
             try:
-                self.s.paths()
-                if six.get() and (not Path(six.get()).is_file() or Path(six.get()).suffix.lower()!='.exe'):raise ValueError('Choose a valid VIMP launcher executable.')
-                self.s.cfg['sixm']=six.get();self.s.save();d.destroy();self.ready=True;self.detect_sixm();self.scan_story_notice();self.render()
-            except Exception as e:self.s.cfg['paths']=old;messagebox.showerror('Settings',str(e),parent=d)
-        self.btn(f,'Save settings',save,primary=True).pack(fill='x');r=tk.Frame(f,bg=CARD);r.pack(fill='x',pady=6);self.btn(r,'Open manager folder',lambda:openfolder(self.s.root)).pack(side='left');self.btn(r,'Recover transaction',lambda:self.guard(lambda:(assert_closed(),self.s.recover()))).pack(side='right'); self.btn(f,'Backups & recovery',lambda:self.recovery_manager(d)).pack(fill='x',pady=5);self.btn(f,'Cancel',d.destroy).pack(fill='x',pady=5);self.show_dialog(d)
+                roots=self.s.paths(new);verify_launcher_paths(*roots)
+                active=self.s.cfg.get('active');recorded=(active or {}).get('path_state') or {}
+                try:same=self.s.paths()==roots
+                except (OSError,ValueError,KeyError):same=False
+                same=same and (not recorded or all(str(q)==recorded.get(k) for k,q in zip(('title','launcher','runtime'),roots)))
+                review=bool(force or verify or (active and (not same or hardening.review_reason(self.s))))
+                if review:
+                    keep=False
+                    message='Back up available live saves and mods, then clear deployment ownership? Stored profile saves remain unchanged. Unsynced live saves can be restored from Backups & recovery.'
+                    if active and same and active['profile']!=MULTI and not hardening.native_multiplayer(roots[2]) and not force and not verify:
+                        choice=messagebox.askyesnocancel('Verify changed installation', 'The locations are unchanged. Does the current live save definitely belong to '+display_name(active['profile'])+'?\n\nYes: back up, accept the executable update and keep ownership.\nNo: back up and clear ownership without assigning live progress.\nCancel: leave everything unchanged.',parent=d)
+                        if choice is None:return
+                        keep=choice
+                    elif not messagebox.askyesno('Verify changed installation',message,parent=d):return
+                    def check():
+                        assert_closed()
+                        names=processes()
+                        legacy=self.s.cfg.get('sixm')
+                        if legacy and Path(legacy).name.lower() in names:raise ValueError('Close the retired multiplayer launcher before verifying paths.')
+                    def work():
+                        verify_launcher_paths(*self.s.paths(new))
+                        return self.s.review_installation(new,keep_active=keep,check_closed=check)
+                    def done(_):
+                        self.sync_pending=False;d.destroy();self.ready=True;self.scan_story_notice()
+                        self.status.config(text='Installation verified · Ownership retained' if keep else 'Installation verified · Live files backed up · Deploy a profile')
+                    self.run_job('Backing up and verifying paths',work,done,d);return
+                assert_closed()
+                old=self.s.cfg['paths']
+                try:
+                    self.s.cfg['paths']=new;self.s.save()
+                except Exception:
+                    self.s.cfg['paths']=old;raise
+                d.destroy();self.ready=True;self.scan_story_notice();self.render()
+            except Exception as e:messagebox.showerror('Settings',str(e),parent=d)
+        self.btn(f,'Save / verify paths' if reason or verify else 'Save settings',save,primary=True).pack(fill='x');r=tk.Frame(f,bg=CARD);r.pack(fill='x',pady=6);self.btn(r,'Open manager folder',lambda:openfolder(self.s.root)).pack(side='left');self.btn(r,'Recover transaction',lambda:self.guard(lambda:(assert_closed(),self.s.recover()))).pack(side='right'); self.btn(f,'Backups & recovery',lambda:self.recovery_manager(d)).pack(fill='x',pady=5);self.btn(f,'Cancel',d.destroy).pack(fill='x',pady=5);self.show_dialog(d)
     def find_title_folder(self,parent,vals):
         path=Path(vals['launcher'].get()).parent;found=data_candidates(path)
         if len(found)==1:vals['title'].set(str(found[0]));return
@@ -1326,7 +1500,7 @@ class App:
             messagebox.showinfo('Shortcut','Created '+r.stdout.strip(),parent=d)
         except Exception as ex:messagebox.showerror('Shortcut',str(ex),parent=d)
     def startup(self):
-        try:self.s.paths();self.ready=True;self.render()
+        try:self.s.paths();self.ready=True
         except Exception:
             self.status.config(text='Looking for VODKA…');self.w.update_idletasks()
             try:found=installations()
@@ -1335,7 +1509,7 @@ class App:
             if len(found)>1:self.status.config(text='Multiple VODKA installs found; choose the one you use.')
             self.status.config(text='Verify detected installation' if len(found)==1 else 'Locate your VODKA installation to continue')
             self.settings(initial,setup=True,candidates=found);return
-        self.detect_sixm();self.scan_story_notice();self.render()
+        self.scan_story_notice();self.render()
     def assign_existing(self):
         if self.s.cfg['initialized'] or self.setup_busy:return
         try:assert_closed(); rows=self.s.scan_live()
@@ -1361,76 +1535,29 @@ class App:
                 assert_closed();self.s.setup_assign({k:None if v.get()==skip else next(n for n in self.s.cfg['profiles'] if display_name(n)==v.get()) for k,v in vars.items()});close();self.status.config(text='Setup complete · Original live files backed up')
             except Exception as ex:messagebox.showerror('Save setup',str(ex),parent=d)
         self.btn(f,'Confirm assignments & back up',go,primary=True).pack(fill='x',pady=(10,4));self.btn(f,'Decide later',close).pack(fill='x');d.protocol('WM_DELETE_WINDOW',close);self.show_dialog(d)
-    def install_sixm(self,update=False):
-        if self.six_busy:return
-        d=self.dialog('Multiplayer · VIMP');d.geometry('638x475');f=tk.Frame(d,bg=CARD);f.pack(fill='both',expand=True,padx=18,pady=16)
-        self.label(f,'VIMP multiplayer',size=17,bold=True).pack(fill='x')
-        self.label(f,('Update to the latest official stable VIMP client. The published SHA-256 must match. VIMP’s external installer manages its own files; automatic rollback is unavailable.' if update else 'Install the verified VIMP v0.10.0 Windows client (formerly SixM) from GitHub. The download is verified against GitHub’s asset digest before the installer can run. No game files are downloaded.'),mut=True,wrap=460).pack(fill='x',pady=8)
-        msg=self.label(f,'Choose automatic installation or locate an existing client.',size=9,mut=True,wrap=460);msg.pack(fill='x',pady=8)
-        bar=ttk.Progressbar(f,mode='determinate',maximum=100);bar.pack(fill='x',pady=5)
-        cancel=threading.Event();installing=[False]
-        def close():
-            if installing[0]:msg.config(text='Close the VIMP installer to finish.');return
-            if self.six_busy:cancel.set();msg.config(text='Canceling download…');return
-            d.destroy();self.render()
-        d.protocol('WM_DELETE_WINDOW',close)
-        def configure(path):
-            if not path:return
-            p=Path(path)
-            if not p.is_file() or p.suffix.lower()!='.exe' or 'setup' in p.name.casefold():raise ValueError('Select the installed VIMP launcher, not the installer.')
-            self.s.cfg['sixm']=str(p);self.s.save();self.six_busy=False;d.destroy();self.render();self.status.config(text='VIMP installed and connected.');return True
+    def install_fastermp(self):
+        if self.file_busy or self.six_busy:return
+        d=self.dialog('Multiplayer · FasterMP');f=tk.Frame(d,bg=CARD);f.pack(fill='both',expand=True,padx=24,pady=24)
+        self.label(f,'FasterMP multiplayer',size=17,bold=True).pack(fill='x')
+        self.label(f,'Install the two official Windows client DLLs in the Multiplayer profile only. The manager verifies the ZIP and both files against FasterMP’s published SHA-256 checksums. No external installer is run.',mut=True,wrap=420).pack(fill='x',pady=12)
+        self.label(f,'Start Multiplayer, press Play in VODKA, then press F8 once in the world. Join only servers you trust. The client can update itself in-game; use this dialog to refresh the stored package.',mut=True,wrap=420).pack(fill='x',pady=8)
+        def install(source=None):
+            if not messagebox.askyesno('Install FasterMP?', 'Download or verify the current official FasterMP Windows client. This is third-party native code, not independently signed by Profile Manager. Existing managed client files are archived. Continue?',parent=d):return
+            def check():
+                assert_closed()
+                legacy=self.s.cfg.get('sixm')
+                if legacy and Path(legacy).name.lower() in processes():raise ValueError('Close the retired multiplayer launcher first.')
+            def done(result):
+                d.destroy();self.status.config(text='FasterMP '+result+' · Ready to deploy Multiplayer')
+            self.run_job('Verifying FasterMP client',lambda:fastermp.install(self.s,source,check),done,d)
         def browse():
-            try:configure(filedialog.askopenfilename(parent=d,filetypes=[('Windows executable','*.exe')]))
-            except Exception as ex:messagebox.showerror('VIMP',str(ex),parent=d)
-        def detect():
-            found=sixm.locate()
-            if len(found)==1:
-                if messagebox.askyesno('VIMP detected',f'Use this launcher?\n{found[0]}',parent=d):configure(found[0]);return
-            browse()
-        events=queue.Queue()
-        def busy(on):
-            self.six_busy=on
-            for b in (auto,manual,find):b.config(state='disabled' if on else 'normal')
-            auto.config(bg=EDGE if on else ACC,highlightbackground=EDGE if on else ACC)
-            self.update_footer()
-            finish.config(text='Cancel download' if on and not installing[0] else 'Close')
-        def poll():
-            try:
-                while True:
-                    kind,value=events.get_nowait()
-                    if kind=='progress':bar.config(value=value[0]*100/value[1]);msg.config(text=f'Downloading · {value[0]/1048576:.1f} / {value[1]/1048576:.1f} MB')
-                    elif kind=='error':busy(False);msg.config(text=str(value));return
-                    elif kind=='downloaded':
-                        path,digest=value;
-                        if cancel.is_set():busy(False);msg.config(text='Canceled.');return
-                        bar.config(value=100);msg.config(text='Download verified. Ready to run installer.')
-                        if not messagebox.askyesno('Run VIMP installer?',f'GitHub SHA-256 matched for {path.name}. This is third-party executable code. Install into its own folder, not the VODKA runtime. Continue?\n\nSHA-256: {digest}',parent=d):busy(False);msg.config(text='Verified installer retained. Installation canceled.');return
-                        try:
-                            assert_closed();installing[0]=True;busy(True);proc=subprocess.Popen([str(path)],cwd=str(path.parent));msg.config(text='Complete the VIMP installer. Do not launch a game from the installer.')
-                            def wait():events.put(('installed',proc.wait()))
-                            threading.Thread(target=wait,daemon=True).start();d.after(250,poll);return
-                        except Exception as ex:installing[0]=False;busy(False);msg.config(text=str(ex));return
-                    elif kind=='installed':
-                        installing[0]=False
-                        found=sixm.locate()
-                        if value==0 and len(found)==1:
-                            configure(found[0]);return
-                        busy(False);msg.config(text=f'Installer exited ({value}). Locate the installed launcher to finish setup.');return
-            except queue.Empty:d.after(150,poll)
-        def start():
-            if self.six_busy:return
-            if os.name!='nt':msg.config(text='Automatic installation is available only on Windows.');return
-            try:assert_closed()
-            except Exception as ex:msg.config(text=str(ex));return
-            if not messagebox.askyesno('Download VIMP?', ('Download the latest official stable VIMP installer with a published digest? Review the release before running it.' if update else 'Download the verified VIMP v0.10.0 installer from Vice-City-Multiplayer/VIMP? Multiplayer and its servers are untested; only join servers you trust.'),parent=d):return
-            cancel.clear();busy(True);msg.config(text='Checking official release metadata…');bar.config(value=0)
-            def worker():
-                try:events.put(('downloaded',(sixm.download_latest if update else sixm.download)(self.s.root/'downloads',lambda n,t:events.put(('progress',(n,t))),cancel.is_set)))
-                except Exception as ex:events.put(('error',ex))
-            threading.Thread(target=worker,daemon=True).start();d.after(150,poll)
-        auto=self.btn(f,'Download & install VIMP',start,primary=True);auto.pack(fill='x',pady=4)
-        row=tk.Frame(f,bg=CARD);row.pack(fill='x',pady=4);find=self.btn(row,'Locate installed launcher',detect,ico='folder-open');find.pack(side='left');manual=self.btn(row,'Official release',lambda:webbrowser.open('https://github.com/'+sixm.REPOSITORY+'/releases'));manual.pack(side='right')
-        finish=self.btn(f,'Close',close);finish.pack(fill='x',pady=(6,10));self.show_dialog(d)
+            path=filedialog.askopenfilename(parent=d,title='Choose official FasterMP Windows ZIP',filetypes=[('ZIP archive','*.zip')])
+            if path:install(Path(path))
+        self.btn(f,'Download / update FasterMP',install,primary=True,ico='download').pack(fill='x',pady=5)
+        self.btn(f,'Import verified ZIP',browse,ico='folder-open').pack(fill='x',pady=5)
+        self.btn(f,'Official download & instructions',lambda:webbrowser.open(fastermp.PAGE)).pack(fill='x',pady=5)
+        self.btn(f,'Server list',lambda:webbrowser.open(fastermp.SITE+'/servers')).pack(fill='x',pady=5)
+        self.btn(f,'Close',d.destroy).pack(fill='x',pady=5);self.show_dialog(d)
     def deploy(self):
         self.launch(start_game=False)
     def launch(self,start_game=True):
@@ -1438,6 +1565,9 @@ class App:
         if (self.s.root/'transaction.json').exists():self.recover_transaction();return
         if not self.s.cfg['paths']:
             self.settings();return
+        reason=hardening.review_reason(self.s)
+        if reason:
+            self.status.config(text=reason+' Verify paths before switching.');self.settings();return
         if self.path_conflict():
             self.scan_story_notice();self.render();self.open_story_notice();return
         n=self.selected;e=next((e for e in self.s.entries(n) if e['id']==self.saveid),None)
@@ -1445,20 +1575,19 @@ class App:
             self.open_story_notice();return
         if n==STORY and not e and not self.s.entries(STORY):
             if not messagebox.askyesno('Vanilla save not listed','No Vanilla save is listed. Prepare a new game? Choose No to import a save.',parent=self.w):self.open_story_notice();return
-        if self.missing(n):
+        if self.mod_warning(n):
             if n=='Multiplayer':
-                if messagebox.askyesno('VIMP not configured','Install or locate VIMP before starting Multiplayer?',parent=self.w):self.install_sixm()
+                if messagebox.askyesno('FasterMP not installed','Install the verified FasterMP client before starting Multiplayer?',parent=self.w):self.install_fastermp()
                 return
-            self.prompt_missing(n);return
-        if n==MULTI and not self.s.cfg.get('vimp_isolation_ack'):
-            if not messagebox.askyesno('Multiplayer data location', 'VIMP manages its own session and mods. The manager will back up and isolate the configured VODKA save location, but VIMP may use a different path. Verify VIMP uses your configured installation. Continue?',parent=self.w):return
-            self.s.cfg['vimp_isolation_ack']=True;self.s.save()
+            self.prompt_missing(n,on_continue=lambda:self.launch(start_game=start_game));return
+        if n==MULTI and not self.s.cfg.get('fastermp_isolation_ack'):
+            if not messagebox.askyesno('Multiplayer data location', 'FasterMP runs inside the configured VODKA runtime. The manager backs up and isolates local saves and installs only its managed client files. Server progress and any external multiplayer data are not managed. Continue?',parent=self.w):return
+            self.s.cfg['fastermp_isolation_ack']=True;self.s.save()
         def go():
-            assert_closed(); title,launcher,runtime=self.s.paths(); six=Path(self.s.cfg['sixm']) if self.s.cfg.get('sixm') else None
-            if six and six.name.lower() in processes():raise ValueError('Close the VIMP launcher before switching profiles.')
-            if n==MULTI:
-                if not six or not six.is_file():raise ValueError('Configured VIMP launcher was not found.')
-                launcher=six
+            assert_closed(); title,launcher,runtime=self.s.paths()
+            verify_launcher_mods(title,launcher,runtime,requires_mods=n==MULTI or any(q.name not in self.s.cfg['profiles'][n].get('disabled',[]) for q in self.s.mods(n)))
+            six=Path(self.s.cfg['sixm']) if self.s.cfg.get('sixm') else None
+            if six and six.name.lower() in processes():raise ValueError('Close the retired multiplayer launcher before switching profiles.')
             if n==STORY:
                 extra=os.environ.get('LARP_MODS_DIR',''); suspicious=[q.name for q in runtime.iterdir() if q.is_file() and q.name.lower() in {'dinput8.dll','dsound.dll','version.dll','winmm.dll','dxgi.dll','xinput1_3.dll','d3d11.dll','d3d12.dll','vise.dll'}]
                 if extra or suspicious: raise ValueError('Possible external mod loaders detected: '+', '.join(suspicious)+(' LARP_MODS_DIR' if extra else '')+'. Verify/remove external mods before Vanilla.')
@@ -1467,20 +1596,31 @@ class App:
             if not start_game:return False
             env=os.environ.copy();env.pop('LARP_MODS_DIR',None);env.pop('LARP_NO_MODS',None)
             if n==STORY:env['LARP_NO_MODS']='1'
+            if n==MULTI:env['FASTERMP_NO_ANALYTICS']='1'
             win_runtime.launch_external(launcher,env)
-            return bool(n=='Multiplayer' and six)
+            return n==MULTI
         def done(multiplayer):
             self.sync_pending=False;self.scan_story_notice()
             if not start_game:
                 self.status.config(text='Deployed '+display_name(n)+' · Game not launched');return
             if os.name=='nt':
                 self.process_epoch+=1;self.exit_candidate=False;self.launch_grace=time.monotonic()+win_runtime.LAUNCH_GRACE_SECONDS;self.apply_process_state('running')
-            msg='VIMP launcher opened. Verify it uses the configured VODKA installation, then join a server.' if multiplayer else 'VODKA launcher opened. Press Play.'
+            msg='FasterMP ready · Press Play in VODKA, then F8 in-game.' if multiplayer else 'VODKA launcher opened. Press Play.'
             if e and e['slot']:msg+='\n\nIf the game does not continue from your selected save, use Pause → Game → Load Game and choose the matching slot: '+e['folder']+'. The manager does not change the game’s autosave pointer.'
             self.status.config(text=msg if not e or not e['slot'] else 'Launcher opened · Load '+e['folder']+' in-game if needed.')
         self.run_job('Preparing profile' if start_game else 'Deploying profile',go,done)
 
 if __name__=='__main__':
+    if sys.argv[1:]==['--verify-update-connection']:
+        try:manager_update.check(hardening.VERSION)
+        except Exception:sys.exit(1)
+        sys.exit(0)
+    if sys.argv[1:]==[manager_update.FLAG]:
+        try:manager_update.apply_helper(ROOT,hardening.VERSION,assert_closed)
+        except Exception as ex:
+            if os.name=='nt':ctypes.windll.user32.MessageBoxW(None,str(ex)+'\n\nThe previous executable is in the update folder. Your profiles were not changed.','Profile Manager update',0x10)
+            else:print(ex)
+        sys.exit(0)
     ROOT.mkdir(parents=True,exist_ok=True); lock=(ROOT/'instance.lock').open('a+b'); lock.write(b'0');lock.flush();lock.seek(0)
     if os.name=='nt':
         import msvcrt
@@ -1494,7 +1634,7 @@ if __name__=='__main__':
         except Exception:
             try:ctypes.windll.user32.SetProcessDPIAware()
             except Exception:pass
-    w=tk.Tk()
+    w=tk.Tk();w.withdraw()
     try:
         store=Store(ROOT)
         try:starter.seed_sandbox(store)
@@ -1502,3 +1642,4 @@ if __name__=='__main__':
         App(w,store);w.mainloop()
     except Exception:
         traceback.print_exc(); messagebox.showerror('VODKA Profile Manager',traceback.format_exc(),parent=w)
+

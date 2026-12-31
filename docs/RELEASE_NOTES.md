@@ -1,8 +1,8 @@
-# RC5 — Gameplay performance hotfix
+# RC9 — Secure updates & notification
 
-- Native Windows process snapshots replace repeated `tasklist.exe` launches.
-- Gameplay checks run at ten-second intervals; background folder discovery and pending mod inventory checks are deferred until exit.
-- Two clean process observations confirm session exit; fresh safety checks still run before save operations.
-- External VODKA/VIMP launches no longer inherit PyInstaller's private DLL search directory or bundled runtime paths. Console process group is independent, but Task Manager may still group the game under its parent.
+- Use Windows native certificate validation for official updater and mod requests, without weakening HTTPS or SHA-256 verification.
+- Check for updates after the main window opens. A teal circular-arrow icon with a green dot appears only if a newer eligible release is available. Click it to approve downloading and restarting; no startup popup.
+- Manual certificate errors now explain how to check date/time and Windows updates, and offer the official releases page.
+- Retains RC8 FasterMP support and full-size startup, RC7 mod library, and earlier backup and low-overhead monitoring safeguards.
 
-**Validation:** automated tests and a Windows build are required; actual gameplay performance has not been measured. Back up saves before testing this unsigned prerelease. VIMP data isolation and broader compatibility remain unverified. Public builds omit the unapproved starter archive.
+**Test prerelease:** unsigned Windows executable. If RC7/RC8 cannot update because of a certificate error, download RC9 from this official release and replace the executable while the manager and game are closed. Back up manager data and live saves. RC9 should show no notification while it is the newest release. The next published RC will test automatic replacement and restart on the user's Windows system. Actual FasterMP gameplay and user-machine certificate validation remain acceptance tests.

@@ -1,6 +1,7 @@
 """Opt-in downloader for the original SixM Windows installer. No silent execution."""
 import hashlib, json, os, re, urllib.request, urllib.parse
 from pathlib import Path
+from secure_http import open_verified
 
 REPOSITORY='Vice-City-Multiplayer/VIMP'
 LEGACY_REPOSITORY='rodyherrera/SixM'
@@ -30,8 +31,7 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
 def request(url):
-    op=urllib.request.build_opener(SafeRedirect())
-    return op.open(urllib.request.Request(check_url(url),headers={'User-Agent':'VODKA-Profile-Manager/0.5','Accept':'application/vnd.github+json' if urllib.parse.urlsplit(url).hostname=='api.github.com' else 'application/octet-stream'}),timeout=25)
+    return open_verified(urllib.request.Request(check_url(url),headers={'User-Agent':'VODKA-Profile-Manager/1.0','Accept':'application/vnd.github+json' if urllib.parse.urlsplit(url).hostname=='api.github.com' else 'application/octet-stream'}),SafeRedirect())
 
 def asset_info(payload):
     if payload.get('tag_name')!='v0.8.1' or payload.get('draft') or payload.get('prerelease'):
@@ -137,3 +137,4 @@ def locate():
             x=p/n
             if x.is_file() and x not in out:out.append(x)
     return out
+

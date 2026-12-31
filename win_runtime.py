@@ -85,19 +85,20 @@ def clean_environment(env, bundle=None):
             result[key] = ";".join(p for p in result[key].split(";") if not inside(p))
     return result
 
-def launch_external(launcher, env):
+def launch_external(launcher, env, args=()):
     """Launch the real program with its own working directory and normal DLL search."""
     launcher = Path(launcher)
+    command=[str(launcher),*map(str,args)]
     kwargs = dict(cwd=str(launcher.parent), close_fds=True)
     if os.name != "nt":
-        return subprocess.Popen([str(launcher)], env=dict(env), **kwargs)
+        return subprocess.Popen(command, env=dict(env), **kwargs)
     # A new console process group is independent of the manager's console signals.
     # This does not change the actual parent PID or guarantee Task Manager grouping.
     kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
     bundle = getattr(sys, "_MEIPASS", None) if getattr(sys, "frozen", False) else None
     kwargs["env"] = clean_environment(env, bundle)
     if not bundle:
-        return subprocess.Popen([str(launcher)], **kwargs)
+        return subprocess.Popen(command, **kwargs)
     # PyInstaller uses SetDllDirectoryW; the child otherwise inherits that directory.
     # Restore the manager's own DLL path even if CreateProcess fails.
     with _launch_lock:
@@ -108,7 +109,8 @@ def launch_external(launcher, env):
         if not setdir(None):
             raise ctypes.WinError(ctypes.get_last_error())
         try:
-            return subprocess.Popen([str(launcher)], **kwargs)
+            return subprocess.Popen(command, **kwargs)
         finally:
             if not setdir(str(bundle)):
                 raise ctypes.WinError(ctypes.get_last_error())
+

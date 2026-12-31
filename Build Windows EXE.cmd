@@ -7,7 +7,7 @@ if not exist ".build-venv\Scripts\python.exe" (
 )
 ".build-venv\Scripts\python.exe" -m pip install -r requirements-build.txt
 if errorlevel 1 goto :failed
-".build-venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onefile --windowed --name "VODKA Profile Manager" --icon "icons\app.ico" --version-file version_info.txt --add-data "icons;icons" --add-data "starter_saves;starter_saves" app.pyw
+".build-venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onefile --windowed --collect-submodules truststore --copy-metadata truststore --name "VODKA Profile Manager" --icon "icons\app.ico" --version-file version_info.txt --add-data "icons;icons" --add-data "starter_saves;starter_saves" app.pyw
 if errorlevel 1 goto :failed
 if not exist "dist\VODKA Profile Manager.exe" goto :failed
 echo.
@@ -19,3 +19,4 @@ exit /b 0
 echo Build failed. Install 64-bit Windows Python 3.10 or newer with Tk, and check the error above.
 pause
 exit /b 1
+

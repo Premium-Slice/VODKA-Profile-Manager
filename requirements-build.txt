@@ -1,2 +1,3 @@
-# Build only; runtime uses the Python standard library and Tk.
+# Standalone build and Windows native HTTPS certificate validation.
 pyinstaller==6.11.1
+truststore==0.10.5

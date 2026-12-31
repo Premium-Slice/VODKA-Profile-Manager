@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from core import safe_tree, stamp, copytree, unpack, keyname, readjson, writejson, PINNED
 
-VERSION='1.0.0-rc.5'
+VERSION='1.0.0-rc.9'
 
 def size(path):
     path=Path(path);safe_tree(path)
@@ -40,7 +40,7 @@ def inventory(p):
     return [[q.relative_to(p).as_posix(),q.stat().st_size,q.stat().st_mtime_ns] for q in sorted(p.rglob('*')) if q.is_file()]
 
 def desired(store,n,snapshot):
-    return {'profile':n,'snapshot':snapshot,'mods':[[q.name,inventory(q)] for q in store.mods(n) if q.name not in store.cfg['profiles'][n].get('disabled',[])]}
+    return {'profile':n,'snapshot':snapshot,'mods':[[q.name,inventory(q)] for q in store.mods(n) if n==PINNED[1] or q.name not in store.cfg['profiles'][n].get('disabled',[])]}
 
 def runtime_state(store):
     _,_,runtime=store.paths()
@@ -50,11 +50,36 @@ def path_state(store):
     title,exe,runtime=store.paths()
     return {'title':str(title),'launcher':str(exe),'runtime':str(runtime),'executables':[[p.name,p.stat().st_size,p.stat().st_mtime_ns] for p in (exe,runtime/'vodka.exe')]}
 
+def native_multiplayer(runtime):
+    """Detect FasterMP and retired VIMP native files outside Multiplayer."""
+    mods=Path(runtime)/'mods'
+    if not mods.is_dir():return False
+    names={q.name.casefold() for q in mods.iterdir()}
+    return bool(names & {'vimp.asi','sixm.asi','vodkamp.asi','sixm.dll','sixm_host.dll','sixm.dll.new','sixm_host.dll.new','.sixm-launcher-state.json','.sixm-launcher.lock'} or
+                (mods/'VIMP'/'mods-state.json').is_file() or
+                (mods/'SixM'/'mods-state.json').is_file() or '.vimp-disabled' in names)
+
+def review_reason(store):
+    """Check only at rest; never automatically trust new executables or foreign saves."""
+    a=store.cfg.get('active')
+    if not a:return ''
+    try:
+        current=path_state(store)
+        reasons=[]
+        if a.get('path_state') and a['path_state']!=current:
+            reasons.append('VODKA installation or executable changed since deployment.')
+        if a['profile']!=PINNED[1] and native_multiplayer(current['runtime']):
+            reasons.append('FasterMP or legacy VIMP multiplayer files are active outside the selected profile.')
+        return ' '.join(reasons)
+    except (OSError,ValueError,KeyError,TypeError):
+        return 'The deployed VODKA installation is no longer available.'
+    return ''
+
 def pending(store,n,sn):
     a=store.cfg.get('active') or {}
     if not n or a.get('profile')!=n:return bool(n)
     try:
-        if a.get('snapshot')!=sn:return True
+        if a.get('snapshot')!=sn or review_reason(store):return True
         # Older deployments lack a baseline; show pending only when a recorded baseline differs.
         return (('desired' in a and a['desired']!=desired(store,n,sn)) or ('runtime_state' in a and a['runtime_state']!=runtime_state(store)) or ('path_state' in a and a['path_state']!=path_state(store)))
     except (OSError,ValueError,KeyError):return True
@@ -74,7 +99,7 @@ def log(store,action):
 def diagnostics(store):
     # Build an allowlisted report, rather than attempting to redact arbitrary logs.
     a=store.cfg.get('active') or {}
-    return '\n'.join([f'VODKA Profile Manager {VERSION}',f'OS: {os.name}',f'Profiles: {len(list(store.profiles.iterdir()))}',f'Initialized: {bool(store.cfg.get("initialized"))}',f'Managed deployment present: {bool(a)}',f'Interrupted transaction: {(store.root/"transaction.json").exists()}',f'VIMP configured: {bool(store.cfg.get("sixm"))}',f'Manager storage: {size(store.root)/1048576:.1f} MiB'])
+    return '\n'.join([f'VODKA Profile Manager {VERSION}',f'OS: {os.name}',f'Profiles: {len(list(store.profiles.iterdir()))}',f'Initialized: {bool(store.cfg.get("initialized"))}',f'Managed deployment present: {bool(a)}',f'Interrupted transaction: {(store.root/"transaction.json").exists()}',f'FasterMP configured: {bool(store.mods(PINNED[1]))}',f'Manager storage: {size(store.root)/1048576:.1f} MiB'])
 
 def export_profile(store,n,out,include_mods=False):
     import zipfile
@@ -122,3 +147,4 @@ def import_profile(store,src):
             stage.rename(store.profiles/n);store.cfg['profiles'][n]=meta;store.discover();return n
         finally:
             if stage.exists():shutil.rmtree(stage)
+

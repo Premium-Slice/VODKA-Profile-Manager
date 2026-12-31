@@ -1,3 +1,34 @@
+# 1.0.0-rc.9 — Secure updates & notification
+
+- Use native Windows certificate validation for official HTTPS release and mod downloads, retaining host restrictions and SHA-256 checks. Never bypass expired or otherwise invalid certificates.
+- Show a circular-arrow update icon with a green notification dot only when a newer eligible release is found. Startup checks run in the background, with no automatic prompt or download.
+- Clicking the indicator opens the existing confirmation flow. Manual certificate failures provide clock/Windows Update guidance and an official browser download option.
+- Add certificate-safety, icon, notification, live release API and packaged Windows HTTPS regression checks.
+
+# 1.0.0-rc.8 — FasterMP & startup polish
+
+- Keep the root window hidden until its saved geometry and full widget layout are ready; eliminate the initial tiny window and retired VIMP launcher discovery. Skip unnecessary alternate-save scans when Vanilla already has known saves.
+- Replace the VIMP launcher workflow with verified FasterMP client installation / update and normal VODKA launch. Open F8 in-game for multiplayer.
+- Verify official ZIP and DLL hashes; deploy only the two known native DLLs from the dedicated Multiplayer package, retain previous packages for recovery, and keep legacy VIMP files backed up and unused.
+- Detect FasterMP and legacy VIMP files outside Multiplayer. Keep protected save environments and prior updater/gameplay safeguards intact.
+
+# 1.0.0-rc.7 — Manager updater & mod library
+
+- Check official published releases on startup or from Settings → About; verify size and SHA-256, stage the update, restart after replacing the standalone Windows EXE, and retain the previous executable.
+- Allow Sandbox without Kerosene; dismiss its reminder and restore it in Settings → General without changing the actual mod state.
+- Right-click mods to copy, cut, paste, edit detected INI files, open folders, enable/disable, or archive for recovery. Paste into another profile or an empty Mods section; refuse duplicates.
+- Preserve full packages and disabled state during transfer. Leave deployed files untouched until the user deploys.
+- Keep prior installation-review and low-overhead game monitoring safeguards.
+
+# 1.0.0-rc.6 — Installation update & VIMP isolation hotfix
+
+- Make the Paths fields and Browse buttons editable during an existing deployment. Back up before changing a bound installation or confirming a replaced executable.
+- Clearly flag an outdated deployment; if ownership is uncertain, preserve live saves and mods in an unassigned recovery backup before clearing it. Permit retaining ownership only after explicit confirmation of unchanged locations and no detected native VIMP session.
+- Detect VIMP/SixM/VodkaMP plugins and VIMP's server-mod state outside Multiplayer; do not synchronize potentially mixed live saves into a single-player profile. Refuse to deploy VIMP inside a single-player profile.
+- Validate VODKA's selected runtime, data path, native mods preference and extra mods folder before starting a profile. Do not rewrite the official launcher settings or move external mod folders.
+- Keep the standalone VIMP launcher for server selection. Keep RC5's low-overhead in-game monitoring unchanged.
+- Add update, path review, recovery, mod isolation and editable-path regression tests.
+
 # 1.0.0-rc.5 — Gameplay performance hotfix
 
 - Replace recurring tasklist subprocesses with a native Windows process snapshot; check every ten seconds during gameplay.
@@ -226,3 +257,4 @@ If interrupted: close all game/launcher processes, open Settings → Recover tra
 ## Testing
 
 `python -m unittest -v` tests synthetic save trees, Story protection, independent progress, importing/exporting, loader deployment/removal, manual discovery, ZIP path traversal and interrupted swap recovery. v0.2 adds synthetic tests for setup assignment, numbered names, folder imports, archive/hide/restore, portable discovery, stable no-op settings writes and the SixM release/digest/URL guards (16 tests total). The Tk UI was smoke-tested under Linux/Xvfb, including centered profile dialog and retained unchanged cards, radio selection and SixM dialog. DPI-aware PNG controls are bundled at multiple sizes; the app retains unchanged profile widgets and updates selected save controls in place. Windows rendering and residual flicker have not been visually tested. Windows process checks, file notifications, actual game loading and the SixM integration have not been run against a real Windows VODKA installation. Use a disposable test profile first. No third-party code or mods are included.
+

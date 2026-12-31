@@ -2,7 +2,7 @@ import unittest, tkinter as tk, shutil
 from pathlib import Path
 from unittest.mock import patch
 from core import STORY,MULTI,Store,slots,writejson
-import starter,reliability,test_core,test_v04
+import starter,reliability,test_core,test_v04,test_rc8
 
 class ReleaseStore(unittest.TestCase):
     setUp=test_core.TestStore.setUp;tearDown=test_core.TestStore.tearDown
@@ -15,7 +15,7 @@ class ReleaseStore(unittest.TestCase):
         self.assertEqual(s.entries(MULTI),[]);self.assertEqual(s.mods(MULTI),[])
     def test_multiplayer_isolation(self):
         self.s.activate(STORY);p=self.s.data(STORY)/self.slot.relative_to(self.title)/'0'
-        self.s.activate(MULTI);self.assertFalse(slots(self.title));self.assertEqual(p.read_text(),'story')
+        test_rc8.install_fixture(self.s,self.p);self.s.activate(MULTI);self.assertFalse(slots(self.title));self.assertEqual(p.read_text(),'story')
         self.slot.mkdir(parents=True);(self.slot/'0').write_text('multiplayer local');(self.slot/'manifest').write_text('fixture')
         self.assertEqual(self.s.sync(),(False,0,0));self.s.activate(STORY);self.assertEqual((self.slot/'0').read_text(),'story')
         self.assertTrue(any(r['owner']==MULTI for r in reliability.catalog(self.s)))
@@ -39,12 +39,12 @@ class ReleaseUI(unittest.TestCase):
     top=test_v04.TestUI.top;widgets=test_v04.TestUI.widgets
     def wait(self,ms=500):self.w.after(ms,self.w.quit);self.w.mainloop();self.w.update()
     def test_pinned_ui_and_multiplayer_launcher(self):
-        launcher=self.p/'VIMP.exe';launcher.touch();self.s.cfg['sixm']=str(launcher);self.s.cfg['vimp_isolation_ack']=True;self.s.activate(STORY);self.app.selected=MULTI;self.app.render();self.w.update()
+        launcher=self.runtime/'vodka-launcher.exe';test_rc8.install_fixture(self.s,self.p);self.s.cfg['fastermp_isolation_ack']=True;self.s.activate(STORY);self.app.selected=MULTI;self.app.render();self.w.update()
         self.assertEqual(self.app.story.pack_slaves(),[self.app.cards[n][0] for n in (STORY,MULTI)])
         self.assertEqual(self.app.start.cget('text'),'Start Multiplayer');self.assertFalse(hasattr(self.app.cards[MULTI][2],'_remove'))
         self.assertFalse(any(isinstance(c,tk.Label) and c.cget('text') in ('SAVE GAMES','MODS') for c in self.widgets(self.app.cards[MULTI][1])))
         with patch.object(self.appmod.subprocess,'Popen') as popen:
-            self.app.launch();self.wait();self.assertEqual(popen.call_args.args[0],[str(launcher)])
+            self.app.launch();self.wait();self.assertEqual(popen.call_args.args[0],[str(launcher)]);self.assertEqual(popen.call_args.kwargs['env']['FASTERMP_NO_ANALYTICS'],'1')
     def test_deploy_no_launch(self):
         self.s.activate(STORY);(self.s.profile('Sandbox')/'mods'/'Kerosene.asi').write_text('fixture');self.app.selected='Sandbox';self.app.render();self.assertTrue(self.app.deploy_button.winfo_manager())
         with patch.object(self.appmod.subprocess,'Popen') as popen:
@@ -55,3 +55,4 @@ class ReleaseUI(unittest.TestCase):
         self.assertFalse(any(isinstance(c,tk.Button) and 'Import Current Save' in c.cget('text') for c in self.widgets(card)))
         self.app.import_save(STORY);d=self.top()[0];buttons=[c.cget('text') for c in self.widgets(d) if isinstance(c,tk.Button)]
         self.assertTrue(any('Import Current Save' in b for b in buttons));self.assertTrue(any('Starter Save' in b for b in buttons));self.assertTrue(any('Browse' in b and '▾' not in b for b in buttons))
+

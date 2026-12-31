@@ -33,7 +33,7 @@ class TestUI(unittest.TestCase):
         try:self.w=tk.Tk()
         except tk.TclError:self.skipTest('Tk display unavailable; run with xvfb-run or on Windows')
         self.setUpFixture();self.appmod=load_app()
-        self.patch=patch.object(self.appmod.sixm,'locate',return_value=[]);self.patch.start()
+        self.patch=patch.object(self.appmod.fastermp,'request',side_effect=AssertionError('Unexpected FasterMP network access'));self.patch.start()
         self.app=self.appmod.App(self.w,self.s);self.w.update_idletasks();self.w.after(180,self.w.quit);self.w.mainloop();self.w.update()
     def tearDown(self):
         deadline=time.monotonic()+5
@@ -63,3 +63,4 @@ class TestUI(unittest.TestCase):
         icons=[c for c in self.widgets(self.app.cards['Sandbox'][1]) if isinstance(c,tk.Button) and c.cget('image') and not c.cget('text')];self.assertTrue(icons);self.assertGreater(int(icons[0].cget('width')),self.app.iconimg('trash').width())
 
 if __name__=='__main__':unittest.main()
+
